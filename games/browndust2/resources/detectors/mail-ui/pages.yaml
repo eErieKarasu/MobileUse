@@ -1,0 +1,96 @@
+{
+  "version": 1,
+  "width": 1904,
+  "height": 3040,
+  "detector": "detector.yaml",
+  "pages": [
+    {
+      "page": "home",
+      "required": [
+        "mail_entry",
+        "home_bag"
+      ],
+      "reference": "home_layout.png",
+      "max_layout_difference": 0.12,
+      "targets": [
+        {
+          "label": "open_mail",
+          "anchor": "mail_entry",
+          "offsets": [
+            -20,
+            -25,
+            25,
+            20
+          ]
+        }
+      ]
+    },
+    {
+      "page": "mail_available",
+      "required": [
+        "ordinary_title",
+        "ordinary_tab",
+        "claim_enabled"
+      ],
+      "reference": "mail_available_layout.png",
+      "max_layout_difference": 0.12,
+      "targets": [
+        {
+          "label": "claim_all",
+          "anchor": "claim_enabled",
+          "offsets": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "page": "reward",
+      "required": [
+        "reward_title",
+        "reward_continue"
+      ],
+      "reference": "reward_layout.png",
+      "max_layout_difference": 0.12,
+      "targets": [
+        {
+          "label": "dismiss_reward",
+          "anchor": "reward_continue",
+          "offsets": [
+            -15,
+            -15,
+            20,
+            22
+          ]
+        }
+      ]
+    },
+    {
+      "page": "mail_empty",
+      "required": [
+        "ordinary_title",
+        "ordinary_tab",
+        "claim_disabled",
+        "empty_message",
+        "empty_counter"
+      ],
+      "reference": "mail_empty_layout.png",
+      "max_layout_difference": 0.12,
+      "targets": [
+        {
+          "label": "empty_evidence",
+          "anchor": "empty_message",
+          "offsets": [
+            -15,
+            -20,
+            20,
+            15
+          ]
+        }
+      ]
+    }
+  ]
+}

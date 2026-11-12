@@ -1,0 +1,16 @@
+# Verified on macOS arm64 / Python 3.14; install core requirements separately.
+charset_normalizer==3.5.2
+colorlog==6.12.0
+flatbuffers==25.12.19
+numpy==2.5.3
+omegaconf==2.4.0
+onnxruntime==1.31.1
+opencv-python==4.14.0.94
+protobuf==7.36.2
+pyclipper==1.4.0
+rapidocr==3.9.2
+requests==2.34.2
+Shapely==2.2.0
+six==1.17.0
+tqdm==4.70.1
+urllib3==2.8.0

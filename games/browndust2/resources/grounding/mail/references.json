@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "detector": "detector.json",
+  "references": [
+    {
+      "id": "mail_entry",
+      "role": "icon",
+      "names": [
+        "信封",
+        "邮件",
+        "郵件",
+        "邮箱",
+        "envelope",
+        "envelope icon",
+        "mail",
+        "mail icon"
+      ],
+      "texts": [],
+      "enabled": null,
+      "bounds_kind": "complete_control"
+    },
+    {
+      "id": "claim_enabled",
+      "role": "button",
+      "names": [],
+      "texts": [
+        "全部领取",
+        "全部領取"
+      ],
+      "enabled": true,
+      "bounds_kind": "complete_control"
+    },
+    {
+      "id": "claim_disabled",
+      "role": "button",
+      "names": [],
+      "texts": [
+        "全部领取",
+        "全部領取"
+      ],
+      "enabled": false,
+      "bounds_kind": "complete_control"
+    }
+  ]
+}

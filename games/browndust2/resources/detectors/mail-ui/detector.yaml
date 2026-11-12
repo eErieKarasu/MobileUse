@@ -1,0 +1,158 @@
+{
+  "version": 1,
+  "backend": "template",
+  "nms_iou": 0.3,
+  "max_detections": 30,
+  "templates": [
+    {
+      "id": "mail_entry",
+      "label": "mail_entry",
+      "image": "mail_entry.png",
+      "threshold": 0.97,
+      "scales": [
+        1.0
+      ],
+      "roi": {
+        "left": 1444,
+        "top": 304,
+        "right": 1546,
+        "bottom": 381
+      }
+    },
+    {
+      "id": "home_bag",
+      "label": "home_bag",
+      "image": "home_bag.png",
+      "threshold": 0.97,
+      "scales": [
+        1.0
+      ],
+      "roi": {
+        "left": 549,
+        "top": 2234,
+        "right": 691,
+        "bottom": 2396
+      }
+    },
+    {
+      "id": "ordinary_title",
+      "label": "ordinary_title",
+      "image": "ordinary_title.png",
+      "threshold": 0.97,
+      "scales": [
+        1.0
+      ],
+      "roi": {
+        "left": 44,
+        "top": 199,
+        "right": 411,
+        "bottom": 276
+      }
+    },
+    {
+      "id": "ordinary_tab",
+      "label": "ordinary_tab",
+      "image": "ordinary_tab.png",
+      "threshold": 0.97,
+      "scales": [
+        1.0
+      ],
+      "roi": {
+        "left": 279,
+        "top": 2674,
+        "right": 486,
+        "bottom": 2751
+      }
+    },
+    {
+      "id": "claim_enabled",
+      "label": "claim_enabled",
+      "image": "claim_enabled.png",
+      "threshold": 0.97,
+      "scales": [
+        1.0
+      ],
+      "roi": {
+        "left": 1429,
+        "top": 2804,
+        "right": 1851,
+        "bottom": 2920
+      }
+    },
+    {
+      "id": "claim_disabled",
+      "label": "claim_disabled",
+      "image": "claim_disabled.png",
+      "threshold": 0.97,
+      "scales": [
+        1.0
+      ],
+      "roi": {
+        "left": 1429,
+        "top": 2804,
+        "right": 1851,
+        "bottom": 2920
+      }
+    },
+    {
+      "id": "empty_message",
+      "label": "empty_message",
+      "image": "empty_message.png",
+      "threshold": 0.97,
+      "scales": [
+        1.0
+      ],
+      "roi": {
+        "left": 794,
+        "top": 1434,
+        "right": 1106,
+        "bottom": 1516
+      }
+    },
+    {
+      "id": "empty_counter",
+      "label": "empty_counter",
+      "image": "empty_counter.png",
+      "threshold": 0.97,
+      "scales": [
+        1.0
+      ],
+      "roi": {
+        "left": 1714,
+        "top": 2559,
+        "right": 1866,
+        "bottom": 2631
+      }
+    },
+    {
+      "id": "reward_title",
+      "label": "reward_title",
+      "image": "reward_title.png",
+      "threshold": 0.97,
+      "scales": [
+        1.0
+      ],
+      "roi": {
+        "left": 784,
+        "top": 1069,
+        "right": 1126,
+        "bottom": 1191
+      }
+    },
+    {
+      "id": "reward_continue",
+      "label": "reward_continue",
+      "image": "reward_continue.png",
+      "threshold": 0.97,
+      "scales": [
+        1.0
+      ],
+      "roi": {
+        "left": 769,
+        "top": 2284,
+        "right": 1126,
+        "bottom": 2354
+      }
+    }
+  ]
+}

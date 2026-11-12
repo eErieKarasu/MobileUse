@@ -1,0 +1,35 @@
+device:
+  adb_path: adb
+  serial: null
+  timeout_seconds: 15
+
+model:
+  base_url: https://api.openai.com/v1
+  # 填你的 API 账户支持的视觉模型 ID。无硬编码模型或密钥。
+  name: ""
+  api_key_env: OPENAI_API_KEY
+  response_format: json_schema
+  timeout_seconds: 45
+  max_completion_tokens: 2000
+
+# 可配置另一个独立视觉模型；null 表示同模型的独立审查请求。
+guard_model: null
+
+limits:
+  max_steps: 50
+  max_seconds: 600
+  api_attempts: 3
+  max_consecutive_failures: 3
+  retry_delay_seconds: 1
+  settle_seconds: 1.5
+  max_unchanged_screens: 3
+  unchanged_threshold: 0.001
+  max_repeated_actions: 3
+  max_observation_age_seconds: 100
+  pre_action_change_threshold: 0.015
+
+safety:
+  min_confidence: 0.9
+  extra_forbidden: []
+
+logs_dir: logs

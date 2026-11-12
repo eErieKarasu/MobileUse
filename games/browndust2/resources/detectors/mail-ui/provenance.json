@@ -1,0 +1,145 @@
+{
+  "reviewer": "codex_visual_review_2026-10-29",
+  "layout": "Y700 historical portrait only",
+  "sources": {
+    "home": {
+      "path": "logs/2026-09-09/browndust2_supervised/191840_mail_reward_0fca1862/step_001.png",
+      "sha256": "9f0df61534056645c8e67f2710a1389656261558eac840552fccd2c2ea871691"
+    },
+    "mail_available": {
+      "path": "logs/2026-09-09/browndust2_supervised/191840_mail_reward_0fca1862/step_002.png",
+      "sha256": "b5cd61254a99d2c47341ea1f54a71e188320f4ae5d753ffa0fbd93be6befa670"
+    },
+    "reward": {
+      "path": "logs/2026-09-09/browndust2_supervised/191840_mail_reward_0fca1862/step_003.png",
+      "sha256": "03904062677c0e83355c2c5175f56110a8a4418fb8261562bace5ea4ec9a5fbe"
+    },
+    "mail_empty": {
+      "path": "logs/2026-09-09/browndust2_supervised/191840_mail_reward_0fca1862/step_003_after.png",
+      "sha256": "ca34569ffa5f9cc565e476ae1b033eec160b820b707fbc8af99f04d9b4b402ec"
+    }
+  },
+  "anchors": {
+    "mail_entry": [
+      "home",
+      [
+        1450,
+        310,
+        1540,
+        375
+      ],
+      [
+        1430,
+        285,
+        1565,
+        395
+      ]
+    ],
+    "home_bag": [
+      "home",
+      [
+        555,
+        2240,
+        685,
+        2390
+      ],
+      null
+    ],
+    "ordinary_title": [
+      "mail_available",
+      [
+        50,
+        205,
+        405,
+        270
+      ],
+      null
+    ],
+    "ordinary_tab": [
+      "mail_available",
+      [
+        285,
+        2680,
+        480,
+        2745
+      ],
+      null
+    ],
+    "claim_enabled": [
+      "mail_available",
+      [
+        1435,
+        2810,
+        1845,
+        2914
+      ],
+      [
+        1435,
+        2810,
+        1845,
+        2914
+      ]
+    ],
+    "claim_disabled": [
+      "mail_empty",
+      [
+        1435,
+        2810,
+        1845,
+        2914
+      ],
+      null
+    ],
+    "empty_message": [
+      "mail_empty",
+      [
+        800,
+        1440,
+        1100,
+        1510
+      ],
+      [
+        785,
+        1420,
+        1120,
+        1525
+      ]
+    ],
+    "empty_counter": [
+      "mail_empty",
+      [
+        1720,
+        2565,
+        1860,
+        2625
+      ],
+      null
+    ],
+    "reward_title": [
+      "reward",
+      [
+        790,
+        1075,
+        1120,
+        1185
+      ],
+      null
+    ],
+    "reward_continue": [
+      "reward",
+      [
+        775,
+        2290,
+        1120,
+        2348
+      ],
+      [
+        760,
+        2275,
+        1140,
+        2370
+      ]
+    ]
+  },
+  "notes": "Crops were visually reviewed; assets are recognition evidence, not click permission."
+}

@@ -1,0 +1,20 @@
+[project]
+name = "game-daily-agent"
+version = "0.1.0"
+description = "A bounded Android game UI workflow agent using ADB and remote vision"
+requires-python = ">=3.11"
+dependencies = [
+  "httpx>=0.28,<1",
+  "pydantic>=2.10,<3",
+  "Pillow>=11,<13",
+  "PyYAML>=6,<7",
+  "python-dotenv>=1,<2",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8,<10"]
+vision = ["opencv-python>=4.10,<5", "rapidocr==3.9.2", "onnxruntime>=1.24,<2"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

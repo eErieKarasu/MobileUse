@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "items": [
+    {
+      "id": "mail_entry",
+      "source": "logs/2026-09-09/browndust2_supervised/191840_mail_reward_0fca1862/step_001.png",
+      "source_sha256": "9f0df61534056645c8e67f2710a1389656261558eac840552fccd2c2ea871691",
+      "source_bounds": [
+        1430,
+        285,
+        1565,
+        395
+      ],
+      "note": "Complete-control calibration region, not an action coordinate; no background layout mask"
+    },
+    {
+      "id": "claim_enabled",
+      "source": "logs/2026-09-09/browndust2_supervised/191840_mail_reward_0fca1862/step_002.png",
+      "source_sha256": "b5cd61254a99d2c47341ea1f54a71e188320f4ae5d753ffa0fbd93be6befa670",
+      "source_bounds": [
+        1435,
+        2810,
+        1845,
+        2914
+      ],
+      "note": "Complete-control calibration region, not an action coordinate; no background layout mask"
+    },
+    {
+      "id": "claim_disabled",
+      "source": "logs/2026-09-09/browndust2_supervised/191840_mail_reward_0fca1862/step_003_after.png",
+      "source_sha256": "ca34569ffa5f9cc565e476ae1b033eec160b820b707fbc8af99f04d9b4b402ec",
+      "source_bounds": [
+        1435,
+        2810,
+        1845,
+        2914
+      ],
+      "note": "Complete-control calibration region, not an action coordinate; no background layout mask"
+    }
+  ]
+}

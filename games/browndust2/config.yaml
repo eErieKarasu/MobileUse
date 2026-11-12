@@ -1,0 +1,21 @@
+game:
+  name: "BrownDust2"
+  package: com.neowizgames.game.browndust2
+
+tasks:
+  - id: mail_reward
+    skill: browndust2-mail-reward
+    goal: >-
+      通过主界面或菜单进入邮件，只领取邮件中明确可免费领取的奖励。
+      当前可能位于格鲁菲餐厅，可使用清晰的主页或返回菜单按钮导航。
+      不控制角色移动，不处理餐厅经营、商店、抽卡或其他任务，不删除邮件。
+      若当前截图明确显示没有可领取的邮件奖励，则完成；找不到可靠入口或出现风险页面则停止。
+    allow_natural_stamina: false
+
+blocked_regions: []
+
+autonomous:
+  id: autonomous_request
+  skill: browndust2-autonomous
+  goal: 按本轮显式自然语言目标自主规划并验证完成，资源权限以任务合同为准。
+  allow_natural_stamina: false

@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "backend": "template",
+  "nms_iou": 0.3,
+  "max_detections": 30,
+  "templates": [
+    {
+      "id": "mail_entry",
+      "label": "mail_entry",
+      "image": "mail_entry.png",
+      "threshold": 0.97,
+      "scales": [
+        1.0
+      ]
+    },
+    {
+      "id": "claim_enabled",
+      "label": "claim_enabled",
+      "image": "claim_enabled.png",
+      "threshold": 0.97,
+      "scales": [
+        1.0
+      ]
+    },
+    {
+      "id": "claim_disabled",
+      "label": "claim_disabled",
+      "image": "claim_disabled.png",
+      "threshold": 0.97,
+      "scales": [
+        1.0
+      ]
+    }
+  ]
+}

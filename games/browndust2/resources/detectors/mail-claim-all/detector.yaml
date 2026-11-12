@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "backend": "template",
+  "nms_iou": 0.3,
+  "max_detections": 30,
+  "templates": [
+    {
+      "id": "target",
+      "label": "mail_claim_all",
+      "image": "target.png",
+      "threshold": 0.95,
+      "scales": [
+        1.0
+      ],
+      "roi": null
+    }
+  ]
+}

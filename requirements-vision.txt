@@ -1,0 +1,4 @@
+# Optional local perception. RapidOCR includes the models used by the free-draw workflow.
+opencv-python>=4.10,<5
+rapidocr==3.9.2
+onnxruntime>=1.24,<2
