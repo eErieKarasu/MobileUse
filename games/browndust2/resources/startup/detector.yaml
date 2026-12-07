@@ -1,0 +1,121 @@
+version: 1
+backend: template
+templates:
+- id: splash-neowiz
+  label: splash-neowiz
+  image: splash-neowiz.png
+  threshold: 0.995
+  roi: {left: 546, top: 1440, right: 1358, bottom: 1600}
+- id: splash-gamfsn
+  label: splash-gamfsn
+  image: splash-gamfsn.png
+  threshold: 0.995
+  roi: {left: 612, top: 1448, right: 1290, bottom: 1592}
+- id: title-logo
+  label: title-logo
+  image: title-logo.png
+  threshold: 0.92
+  roi:
+    left: 592
+    top: 237
+    right: 1308
+    bottom: 473
+- id: login-move
+  label: login-move
+  image: login-move.png
+  threshold: 0.97
+  roi:
+    left: 652
+    top: 827
+    right: 1318
+    bottom: 1228
+- id: login-casino
+  label: login-casino
+  image: login-casino.png
+  threshold: 0.97
+  roi:
+    left: 642
+    top: 942
+    right: 1308
+    bottom: 1238
+- id: login-bonus
+  label: login-bonus
+  image: login-bonus.png
+  threshold: 0.97
+  roi:
+    left: 362
+    top: 962
+    right: 698
+    bottom: 1278
+- id: login-close
+  label: login-close
+  image: login-close.png
+  threshold: 0.92
+  roi:
+    left: 1469
+    top: 510
+    right: 1549
+    bottom: 587
+- id: bonus-close
+  label: bonus-close
+  image: bonus-close.png
+  threshold: 0.92
+  roi:
+    left: 1469
+    top: 510
+    right: 1549
+    bottom: 587
+- id: notice-close
+  label: notice-close
+  image: notice-close.png
+  threshold: 0.94
+  roi:
+    left: 1428
+    top: 702
+    right: 1493
+    bottom: 763
+- id: notice-header
+  label: notice-header
+  image: notice-header.png
+  threshold: 0.97
+  roi:
+    left: 867
+    top: 618
+    right: 1036
+    bottom: 717
+- id: world-home
+  label: world-home
+  image: world-home.png
+  threshold: 0.96
+  roi:
+    left: 887
+    top: 2800
+    right: 1015
+    bottom: 2907
+- id: world-dpad
+  label: world-dpad
+  image: world-dpad.png
+  threshold: 0.94
+  roi:
+    left: 106
+    top: 2174
+    right: 469
+    bottom: 2535
+- id: loading-logo
+  label: loading-logo
+  image: loading-logo.png
+  threshold: 0.94
+  roi:
+    left: 592
+    top: 1332
+    right: 1298
+    bottom: 1668
+- id: world-arena-dpad
+  label: world-arena-dpad
+  image: world-dpad.png
+  threshold: 0.8
+  roi:
+    left: 106
+    top: 2174
+    right: 469
+    bottom: 2535

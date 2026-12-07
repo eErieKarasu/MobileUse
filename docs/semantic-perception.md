@@ -8,7 +8,7 @@
 
 程序生成元素 key、截图指纹、采集时间、证据来源和坐标变换。原像素和 normalized_1000 都明确采用 xyxy 右下不包含边界，超界拒绝，不钳位。元素 key 是关联线索，不能证明跨帧身份。结构化输出的所有字段必填；不确定状态用 null，符合 [OpenAI Structured Outputs 的 Schema 约束](https://developers.openai.com/api/docs/guides/structured-outputs#supported-schemas)。兼容网关的实际支持以调用结果为准。
 
-`games/browndust2/mail_facts.py` 是游戏适配层：
+`app_automation/apps/browndust2/mail_facts.py` 是游戏适配层：
 
 - 信封入口及无覆盖层 → 可尝试打开邮箱。
 - 普通邮箱标题、非零计数、启用的全部领取按钮 → 有邮件。

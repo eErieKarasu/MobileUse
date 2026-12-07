@@ -16,7 +16,7 @@ from agent.schemas import TargetBounds
 from demo import safe_guard
 from mobile.adb import DeviceError
 from perception.screenshot import Screenshot
-from games.browndust2.autonomy import (ActionCost, AutonomousDecision, AutonomousGuard, EffectAssessment,
+from app_automation.apps.browndust2.autonomy import (ActionCost, AutonomousDecision, AutonomousGuard, EffectAssessment,
                             PlanProposal, Subgoal, ScopeCoverage, Opportunity)
 
 

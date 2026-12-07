@@ -13,7 +13,7 @@ from core.contracts import ActionClaim, TaskContract, GoalDecision, GoalGuard
 from core.planning import EffectAssessment, PlanProposal, Subgoal
 from core.schemas import TargetBounds
 from models.base import Reply
-from games.base import GameConfig
+from app_automation.config import GameConfig
 from perception.observation import Evidence, FrameInfo, ScreenObservation, VisualElement
 from perception.screenshot import Screenshot
 from perception.types import Box

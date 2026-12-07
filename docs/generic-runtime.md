@@ -60,9 +60,9 @@ flowchart LR
 - `complete(observation)`：在最终观察上核对完成条件。
 - `context()` / `result()`：输出可记录的任务进度和结果。
 
-工作流不拥有设备输入接口。`validate_target_continuity` 是可复用的目标检查：提供器和几何一致、完整边界一致、文字/名称/角色/可用状态/遮挡/属性没有改变，且目标没有明确禁用或遮挡。它不代替整屏独立审查和 freshness。
+工作流通过 `validate_target_continuity` 复核候选动作，由执行器下发输入。候选框必须精确匹配原帧的完整控件。复拍时核对观察器、画面尺寸、控件身份、文字、属性和遮挡状态。OCR 字框或模板匹配框发生轻微变化时，必须在两帧同一位置找到来自同一来源的局部视觉证据。每条边的偏移最多为对应控件尺寸的 1/12，上限为 12 个原图像素，且两框交并比至少为 0.85。原点击点或滑动端点必须留在两框交集内，并沿发生抖动的方向留出与偏移量相同的余量。点击点被其他按钮占用时，执行器丢弃候选并重新观察。资源操作还要通过任务自身的费用与回执核验。
 
-邮件行为现在位于 `games/browndust2/mail.py`；`tasks/mail.py` 只保留导入兼容。直接调用邮件类时应传入观察提供器，并使用新的观察参数；稳定的程序入口仍是 `run_tasks`。
+邮件行为现在位于 `app_automation/apps/browndust2/mail.py`；`tasks/mail.py` 只保留导入兼容。直接调用邮件类时应传入观察提供器，并使用新的观察参数；稳定的程序入口仍是 `run_tasks`。
 
 绑定使用代码注册的工厂，不从 YAML 导入 Python 模块：
 
@@ -70,7 +70,7 @@ flowchart LR
 workflow:
   id: browndust2-mail-v1
   perception:
-    id: template-pages-v1
+    id: browndust2-mail-pages-v1
     resource: games/browndust2/resources/detectors/mail-ui/pages.yaml
 ```
 

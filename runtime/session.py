@@ -4,7 +4,7 @@ from __future__ import annotations
 from copy import deepcopy
 import hashlib
 from core.contracts import ActionClaim, TaskContract
-from core.planning import PlanProposal
+from core.planning import EffectAssessment, PlanProposal, Subgoal
 
 
 class SessionViolation(ValueError):
@@ -41,6 +41,106 @@ class GoalSession:
             attempted=self.attempted, observed=self.observed, spent=self.spent,
             checked_scopes=self.checked_scopes, subgoal_history=self.subgoal_history[-16:],
             completion_outcome=self.completion_outcome))
+
+    def snapshot(self):
+        """Full host state, including every input; context() deliberately truncates history."""
+        return deepcopy(dict(version=1, contract=self.request.model_dump(), contract_sha256=self.request_hash,
+            state={name: getattr(self, name).model_dump() if name == 'plan' and self.plan else getattr(self, name)
+                   for name in ('plan', 'plan_history', 'revisions', 'verified', 'subgoal_history', 'pending',
+                                'transaction', 'journal', 'attempted', 'observed', 'spent', 'completion_outcome',
+                                'checked_scopes')}))
+
+    def restore(self, snapshot):
+        """Restore only a coherent ledger for this exact authorization contract."""
+        if self.journal or self.pending or self.transaction:
+            raise SessionViolation('Restore requires a fresh goal session')
+        try:
+            if (snapshot['version'] != 1 or snapshot['contract_sha256'] != self.request_hash or
+                    TaskContract.model_validate(snapshot['contract']) != self.request):
+                raise ValueError('Contract or version mismatch')
+            state = deepcopy(snapshot['state'])
+            if set(state) != set(self.snapshot()['state']):
+                raise ValueError('Incomplete session state')
+            if not isinstance(state['journal'], list) or not isinstance(state['plan_history'], list):
+                raise ValueError('Invalid journal')
+            if type(state['revisions']) is not int or not 0 <= state['revisions'] <= self.request.max_plan_revisions:
+                raise ValueError('Invalid revision count')
+            if state['plan'] is not None:
+                state['plan'] = PlanProposal.model_validate(state['plan'])
+            attempted, observed, spent = {}, {}, {}
+            for index, record in enumerate(state['journal'], 1):
+                if record['id'] != f'action-{index}' or record['dispatch_status'] not in {'requested', 'runtime_returned', 'unknown'}:
+                    raise ValueError('Invalid input identity or dispatch status')
+                claim = ActionClaim.model_validate(record['claim'])
+                Subgoal.model_validate(record['subgoal'])
+                if (not isinstance(record['move'], dict) or record['move'].get('action') not in {'tap', 'swipe', 'back'} or
+                        not isinstance(record['expected_effect'], str) or not record['frame_fingerprint'] or
+                        type(record['waits']) is not int or record['waits'] < 0 or record['outcome'] not in
+                        {'dispatch_requested', 'runtime_returned', 'unknown', 'observed', 'no_effect', 'unexpected'}):
+                    raise ValueError('Invalid input record')
+                stage = record.get('resource_stage')
+                if stage and (stage['phase'] not in {'prepare', 'commit'} or not stage['key'] or not stage['id']):
+                    raise ValueError('Invalid resource stage')
+                if not stage or stage['phase'] == 'prepare':
+                    if claim.capability:
+                        attempted[claim.capability] = attempted.get(claim.capability, 0) + claim.units
+                    for amount in claim.resources:
+                        if amount.amount is None:
+                            raise ValueError('Unknown recorded resource cost')
+                        spent[amount.resource] = spent.get(amount.resource, 0) + amount.amount
+                if record['outcome'] == 'observed' and (not stage or stage['phase'] != 'prepare') and claim.capability:
+                    observed[claim.capability] = observed.get(claim.capability, 0) + claim.units
+                for receipt in record.get('effect_observations', []):
+                    effect = EffectAssessment.model_validate(receipt['assessment'])
+                    if effect.action_id != record['id'] or not receipt['frame_fingerprint'] or not receipt['basis']:
+                        raise ValueError('Receipt does not match input')
+                if claim.requires_receipt and record['outcome'] == 'observed':
+                    receipts = record.get('effect_observations', [])
+                    if (not receipts or receipts[-1]['assessment']['outcome'] != 'observed' or
+                            receipts[-1]['basis'] not in {'independent_review', 'local_workflow_receipt',
+                                                        'local_workflow_recovered_receipt'}):
+                        raise ValueError('Settled resource input has no verified receipt')
+                if claim.requires_receipt and record['outcome'] != 'observed':
+                    if index != len(state['journal']) or not state['pending'] or state['pending']['id'] != record['id']:
+                        raise ValueError('Unsettled resource input is missing its pending record')
+            if (state['attempted'], state['observed'], state['spent']) != (attempted, observed, spent):
+                raise ValueError('Journal and resource totals disagree')
+            caps = {item.capability: item.maximum for item in self.request.capabilities}
+            limits = {item.resource: item.maximum for item in self.request.resources}
+            if any(value > caps.get(key, 0) for key, value in attempted.items()) or any(value > limits.get(key, 0) for key, value in spent.items()):
+                raise ValueError('Restored totals exceed authorization')
+            pending = state['pending']
+            if pending:
+                latest = state['journal'][-1]
+                if any(pending[key] != latest[key] for key in ('id', 'claim', 'move', 'dispatch_status', 'operation')):
+                    raise ValueError('Pending input does not match journal')
+                if latest['outcome'] == 'observed':
+                    raise ValueError('Settled input cannot remain pending')
+                if type(pending['waits']) is not int or pending['waits'] < 0:
+                    raise ValueError('Invalid pending wait count')
+            if state['transaction'] is not None:
+                transaction = state['transaction']
+                ActionClaim.model_validate({**transaction['claim'], 'evidence': ''})
+                if transaction['state'] not in {'preparing', 'ready', 'submitting'} or not transaction['id'] or not transaction['key']:
+                    raise ValueError('Invalid resource transaction')
+                original = next((record for record in state['journal'] if record['id'] == transaction['id']), None)
+                if (not original or original.get('resource_stage', {}).get('phase') != 'prepare' or
+                        original['resource_stage']['key'] != transaction['key'] or
+                        {k: v for k, v in original['claim'].items() if k != 'evidence'} != transaction['claim']):
+                    raise ValueError('Resource transaction has no matching reservation')
+            if state['completion_outcome'] not in {None, 'completed', 'already_done'}:
+                raise ValueError('Invalid completion outcome')
+            if state['completion_outcome'] and (pending or state['transaction'] or attempted != observed):
+                raise ValueError('Completion contains unfinished inputs')
+            for name in ('verified', 'checked_scopes'):
+                if not isinstance(state[name], dict):
+                    raise ValueError('Invalid session mapping')
+            if not isinstance(state['subgoal_history'], list):
+                raise ValueError('Invalid subgoal history')
+        except (KeyError, TypeError, ValueError, IndexError) as exc:
+            raise SessionViolation('Durable session is invalid or belongs to a different authorization contract') from exc
+        for name, value in state.items():
+            setattr(self, name, value)
 
     def propose(self, turn):
         self._check_effect(turn.previous_effect)
@@ -105,14 +205,16 @@ class GoalSession:
             raise SessionViolation('Resource receipts require execution-specific evidence review')
         self._record_observation(effect, fingerprint, basis)
 
-    def commit_workflow_receipt(self, effect, fingerprint):
+    def commit_workflow_receipt(self, effect, fingerprint, *, recovered=False):
         self._check_effect(effect)
         pending = self.pending
         if (not pending or pending.get('origin') != 'workflow' or
-                not pending['claim']['requires_receipt'] or pending['dispatch_status'] != 'runtime_returned' or
+                not pending['claim']['requires_receipt'] or
+                pending['dispatch_status'] not in ({'requested', 'unknown', 'runtime_returned'} if recovered else {'runtime_returned'}) or
                 effect.outcome != 'observed' or not effect.evidence):
             raise SessionViolation('Local resource receipt does not match an executed workflow action')
-        self._record_observation(effect, fingerprint, 'local_workflow_receipt')
+        self._record_observation(effect, fingerprint,
+                                 'local_workflow_recovered_receipt' if recovered else 'local_workflow_receipt')
 
     def _record_observation(self, effect, fingerprint, basis):
         if self.pending:

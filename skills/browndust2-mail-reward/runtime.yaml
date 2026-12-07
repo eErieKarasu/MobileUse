@@ -5,9 +5,10 @@ task_id: mail_reward
 workflow:
   id: browndust2-mail-v1
   perception:
-    id: template-pages-v1
+    id: browndust2-mail-pages-v1
     resource: games/browndust2/resources/detectors/mail-ui/pages.yaml
 aliases:
+  - 邮箱物品领取
   - 领取邮箱奖励
   - 领取邮件奖励
   - 帮我领取邮箱奖励

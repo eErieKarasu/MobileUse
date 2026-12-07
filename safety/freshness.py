@@ -13,19 +13,22 @@ class NavigationEvidence(Protocol):
 
 
 class FreshnessViolation(ValueError):
-    pass
+    def __init__(self, message: str, *, user_reason: str = "无法确认当前画面仍满足操作条件。"):
+        super().__init__(message)
+        self.user_reason = user_reason
 
 
 def validate_freshness(reference: Screenshot, reviewed: Screenshot, latest: Screenshot,
                        decision: Decision, guard: GuardVerdict, threshold: float,
                        navigation: NavigationEvidence | None = None, *, reviewed_samples=()) -> dict:
     if len({(s.width, s.height) for s in (reference, reviewed, latest, *reviewed_samples)}) != 1:
-        raise FreshnessViolation("Screen size or orientation changed")
+        raise FreshnessViolation("Screen size or orientation changed", user_reason="屏幕尺寸或方向已改变。")
     bounds = decision.target_bounds
     if decision.move.action in {"tap", "finish"} and bounds is None:
-        raise FreshnessViolation("Missing complete target bounding box")
+        raise FreshnessViolation("Missing complete target bounding box", user_reason="缺少完整的目标区域。")
     if not guard.same_page or (bounds is not None and not guard.target_unchanged):
-        raise FreshnessViolation("Guard found a page or target change")
+        raise FreshnessViolation("Guard found a page or target change",
+                                 user_reason="审查时页面已改变。" if not guard.same_page else "审查时目标已改变。")
     # Host-supplied OCR evidence is tied to all three exact frames and full bounds.
     # This is deliberately unavailable for resource-consuming or free-draw buttons.
     navigation_ok = bool(navigation and bounds and decision.move.action == "tap"
@@ -38,7 +41,8 @@ def validate_freshness(reference: Screenshot, reviewed: Screenshot, latest: Scre
     if bounds and reviewed_samples:
         core = max(core, *(reference.target_difference(s, bounds, include_context=False) for s in reviewed_samples))
     if core is not None and core > threshold and not navigation_ok:
-        raise FreshnessViolation("Complete target changed; background cannot exempt target pixels")
+        raise FreshnessViolation("Complete target changed; background cannot exempt target pixels",
+                                 user_reason="复拍时目标区域的画面已改变。")
     before = reference.max_tile_difference(reviewed)
     after = reviewed.max_tile_difference(latest)
     context_before = reference.target_difference(reviewed, bounds) if bounds else 0.0
@@ -53,10 +57,12 @@ def validate_freshness(reference: Screenshot, reviewed: Screenshot, latest: Scre
                    target_context_after=context_after, background_exception=changed and exception)
     if changed:
         if not exception:
-            raise FreshnessViolation("Guard did not establish background-only change")
+            raise FreshnessViolation("Guard did not establish background-only change",
+                                     user_reason="画面有变化，无法确认只有背景发生了变化。")
         novelty = reference.novel_change(reviewed, latest, samples=reviewed_samples)
         context_novelty = reference.target_context_novel_change(reviewed, latest, bounds, samples=reviewed_samples)
         metrics.update(new_change=novelty, target_context_new_change=context_novelty)
         if max(novelty, context_novelty) > threshold:
-            raise FreshnessViolation("New change outside background motion reviewed by guard")
+            raise FreshnessViolation("New change outside background motion reviewed by guard",
+                                     user_reason="复拍时发现审查画面中未出现的新变化。")
     return metrics

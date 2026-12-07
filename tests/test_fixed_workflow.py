@@ -17,6 +17,7 @@ from settings import Limits, Settings
 from tasks.graph import GraphWorkflow, Node, ResourceStage, SwipeInTarget
 from tasks.registry import RuntimeRegistry
 from tasks.runner import run_tasks
+from tasks.workflow import WorkflowScreenChanged, WorkflowViolation
 
 
 class LocalUI:
@@ -144,6 +145,72 @@ def recovery_graph(observer, parameters):
         Node('apply', 'home', 'tap', 'Apply preference', target='target', next=('done',)),
         Node('done', 'done', 'finish', 'Result verified', target='target'),
     ), ('apply',), id='fixed-test')
+
+
+@pytest.mark.parametrize('review, max_steps, final_scene, expected', [
+    (False, 6, 'third', 'completed'), (True, 6, 'third', 'completed'),
+    (False, 2, 'third', 'Maximum steps reached'),
+    (False, 6, 'recovery', 'Candidate replan limit reached'),
+])
+def test_replaced_navigation_is_reobserved_within_task_budget(tmp_path, review, max_steps, final_scene, expected):
+    pages = ('first', 'second', 'third')
+
+    class ChangingUI(LocalUI):
+        def screenshot(self):
+            if self.captures == 1:
+                self.scene = 'second'
+            if self.captures == 3:
+                self.scene = final_scene
+            return super().screenshot()
+
+        def tap(self, x, y):
+            self.actions.append(self.scene)
+            self.scene = 'done'
+
+    class NavigationGraph(GraphWorkflow):
+        def validate_candidate(self, observation, decision):
+            if (self.observation.scene_id in pages and observation.scene_id in pages
+                    and self.observation.scene_id != observation.scene_id):
+                raise WorkflowScreenChanged('Navigation screen replaced')
+            super().validate_candidate(observation, decision)
+
+    def graph(observer, parameters):
+        nodes = tuple(Node(page, page, 'tap', 'Continue', target='target',
+                           review=review and page != 'third', next=('done',)) for page in pages)
+        finish = Node('done', 'done', 'finish', 'Result verified', target='target')
+        return NavigationGraph(observer, (*nodes, finish), pages, id='fixed-test')
+
+    ui = ChangingUI('first')
+    result, planner, _ = run_fixed(tmp_path, ui, graph, max_steps=max_steps, max_replans=0)
+    assert planner.calls == 0
+    if expected == 'completed':
+        assert result['status'] == 'completed', result['reason']
+        assert ui.actions == ['third']
+    else:
+        assert result['status'] == 'stopped' and expected in result['reason']
+        assert not ui.actions
+    assert result['replans'] == (1 if final_scene == 'recovery' else 0)
+
+
+def test_scene_completion_requires_current_spatial_evidence_from_the_same_provider_and_display():
+    ui = LocalUI('done')
+    observer = MemoryObserver(ui)
+    graph = GraphWorkflow(observer, (Node('done', None, 'finish', 'Result verified',
+        when=lambda _, obs: obs.scene_id == 'done'),), ('done',), id='fixed-test')
+    observation = observer.observe(ui.screenshot())
+    assert graph.propose(observation).move.action == 'stop'
+
+    evidence = observation.element('target').evidence
+    observed = observation.model_copy(update={'evidence': evidence, 'elements': []})
+    decision = graph.propose(observed)
+    assert decision.move.action == 'finish'
+    with pytest.raises(WorkflowViolation):
+        graph.validate_candidate(observation, decision)
+    with pytest.raises(WorkflowViolation):
+        graph.validate_candidate(observed.model_copy(update={'observer_id': 'another'}), decision)
+    resized = observed.frame.model_copy(update={'width': observed.frame.width + 1})
+    with pytest.raises(WorkflowViolation):
+        graph.validate_candidate(observed.model_copy(update={'frame': resized}), decision)
 
 
 class RecoveryPlanner:
@@ -342,3 +409,92 @@ def test_confirmation_of_a_different_scope_cannot_use_the_reservation(tmp_path):
     assert guard.phases == ['resource_preconditions', 'resource_receipt']
     assert result['autonomy']['pending_action'] is None
     assert result['autonomy']['resource_transaction']['state'] == 'ready'
+
+
+def observed_home_target(observer, *, shift=0, source='ocr', producer='fixture', label='Apply'):
+    screen = observer.ui.screenshot()
+    observation = observer.observe(screen)
+    target = observation.element('target')
+    bounds = target.bounds.model_copy(update={
+        'left': target.bounds.left + shift, 'right': target.bounds.right + shift})
+    evidence = Evidence(source=source, producer=producer, detail=label, region=bounds,
+                        frame_fingerprint=screen.fingerprint)
+    target = target.model_copy(update={'bounds': bounds, 'evidence': [evidence]})
+    return observation.model_copy(update={'elements': [target]})
+
+
+@pytest.mark.parametrize('source', ['ocr', 'template', 'image'])
+def test_fixed_tap_keeps_original_point_after_small_visual_drift(source):
+    observer = MemoryObserver(LocalUI('home'))
+    flow = recovery_graph(observer, {})
+    decision = flow.propose(observed_home_target(observer, source=source))
+    point = decision.move.args
+    assert (point.x, point.y) == (79, 79)
+    current = observed_home_target(observer, shift=2, source=source)
+    assert current.element('target').bounds.center != (point.x, point.y)
+    flow.validate_candidate(current, decision)
+
+
+@pytest.mark.parametrize('before_source, after_source, after_producer, after_label', [
+    ('ui_tree', 'ui_tree', 'fixture', 'Apply'),
+    ('vision', 'vision', 'fixture', 'Apply'),
+    ('ocr', 'template', 'fixture', 'Apply'),
+    ('ocr', 'ocr', 'another-reader', 'Apply'),
+    ('ocr', 'ocr', 'fixture', 'Cancel'),
+])
+def test_fixed_tap_rejects_drift_without_matching_visual_anchor(
+        before_source, after_source, after_producer, after_label):
+    observer = MemoryObserver(LocalUI('home'))
+    flow = recovery_graph(observer, {})
+    decision = flow.propose(observed_home_target(observer, source=before_source))
+    current = observed_home_target(observer, shift=1, source=after_source,
+                                   producer=after_producer, label=after_label)
+    with pytest.raises(WorkflowViolation):
+        flow.validate_candidate(current, decision)
+
+
+def test_fixed_tap_rejects_a_new_control_covering_the_original_input():
+    observer = MemoryObserver(LocalUI('home'))
+    flow = recovery_graph(observer, {})
+    decision = flow.propose(observed_home_target(observer))
+    current = observed_home_target(observer, shift=1)
+    flow.validate_candidate(current, decision)
+    target = current.element('target')
+    bounds = Box(left=73, top=73, right=88, bottom=88)
+    cancel = target.model_copy(update={'id': 'cancel', 'key': 'cancel', 'name': 'Cancel', 'bounds': bounds,
+        'evidence': [target.evidence[0].model_copy(update={'detail': 'Cancel', 'region': bounds})]})
+    with pytest.raises(WorkflowViolation):
+        flow.validate_candidate(current.model_copy(update={'elements': [target, cancel]}), decision)
+
+
+def test_fixed_tap_rejects_point_on_the_shifted_targets_edge_and_forged_original_bounds():
+    observer = MemoryObserver(LocalUI('home'))
+    flow = recovery_graph(observer, {})
+    decision = flow.propose(observed_home_target(observer))
+    current = observed_home_target(observer, shift=1)
+    target = current.element('target')
+    # The point is still inside both rectangles, but exactly on the new left edge.
+    edge_args = decision.move.args.model_copy(update={'x': target.bounds.left})
+    edge_tap = decision.move.model_copy(update={'args': edge_args})
+    with pytest.raises(WorkflowViolation):
+        flow.validate_candidate(current, decision.model_copy(update={'move': edge_tap}))
+    # Matching the new rectangle cannot make a forged proposal match its original observation.
+    forged = decision.target_bounds.model_copy(update={'left': target.bounds.left, 'right': target.bounds.right - 1})
+    with pytest.raises(WorkflowViolation):
+        flow.validate_candidate(current, decision.model_copy(update={'target_bounds': forged}))
+
+
+def test_fixed_swipe_requires_the_second_endpoint_to_survive_the_shift():
+    observer = MemoryObserver(LocalUI('home'))
+    flow = GraphWorkflow(observer, (
+        Node('scroll', 'home', 'swipe', 'Scroll inside the list', target='target',
+             swipe=SwipeInTarget((.5, .5), (0, .5)), next=('done',)),
+        Node('done', 'done', 'finish', 'Result verified', target='target'),
+    ), ('scroll',), id='fixed-test')
+    decision = flow.propose(observed_home_target(observer))
+    flow.validate_candidate(observed_home_target(observer), decision)
+    current = observed_home_target(observer, shift=1)
+    args = decision.move.args
+    assert args.x2 < current.element('target').bounds.left < args.x1
+    with pytest.raises(WorkflowViolation):
+        flow.validate_candidate(current, decision)

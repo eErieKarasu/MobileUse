@@ -23,7 +23,7 @@ def test_generic_layers_do_not_import_application_adapters():
             tree = ast.parse(path.read_text())
             imports = [n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)]
             imports += [a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names]
-            assert not any(v and (v.startswith('games.') or v in {'tasks.autonomy', 'safety.policy'})
+            assert not any(v and (v.startswith(('games.', 'app_automation.apps.')) or v in {'tasks.autonomy', 'safety.policy'})
                            for v in imports), str(path)
 
 
@@ -32,7 +32,7 @@ def test_generic_goal_runs_with_browndust_adapter_unavailable(tmp_path):
 import importlib.abc, sys
 class BlockGame(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path=None, target=None):
-        if fullname.startswith('games.browndust2') or fullname in {'tasks.autonomy','safety.policy'}:
+        if fullname.startswith(('games.browndust2', 'app_automation.apps.browndust2', 'phone_agent', 'remote_mirror')) or fullname in {'tasks.autonomy','safety.policy'}:
             raise AssertionError('Game dependency loaded: '+fullname)
 sys.meta_path.insert(0,BlockGame())
 from pathlib import Path
@@ -45,6 +45,44 @@ assert 'games.browndust2' not in sys.modules
     result = subprocess.run([sys.executable, '-c', script, str(tmp_path/'isolated')],
                             cwd=ROOT, capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_phone_turn_dispatch_is_independent_of_installed_apps_and_mirror():
+    script = '''
+import importlib.abc, sys
+class BlockOtherFeatures(importlib.abc.MetaPathFinder):
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname.split('.')[0] in {'games', 'app_automation', 'remote_mirror', 'dashboard'}:
+            raise AssertionError('Unrelated feature loaded: ' + fullname)
+sys.meta_path.insert(0, BlockOtherFeatures())
+from phone_agent.conversation import ChatManager
+from phone_agent.loop import ChatControl, ChatHalted, PhoneChat
+from settings import Settings
+from tasks.runner import run_tasks
+control = ChatControl()
+control.request_stop()
+try:
+    run_tasks(None, None, None, Settings(), phone_chat=PhoneChat('查看当前屏幕', [], control, print))
+except ChatHalted:
+    pass
+else:
+    raise AssertionError('Pending cancellation was lost during dispatch')
+'''
+    result = subprocess.run([sys.executable, '-c', script], cwd=ROOT, capture_output=True, text=True, timeout=15)
+    assert result.returncode == 0, result.stderr
+
+
+def test_legacy_app_imports_share_the_registered_implementation():
+    from app_automation.apps.browndust2 import gacha as current_gacha
+    from app_automation.apps.browndust2.catalog import SELECTION_TASK_IDS
+    from app_automation.config import GameConfig as CurrentConfig
+    from dashboard import catalog, launcher
+    from games.base import GameConfig
+    from games.browndust2 import gacha
+
+    assert gacha is current_gacha
+    assert GameConfig is CurrentConfig
+    assert catalog.SELECTION_TASK_IDS is launcher.SELECTION_TASK_IDS is SELECTION_TASK_IDS
 
 
 def test_animated_target_background_needs_no_navigation_review(tmp_path):

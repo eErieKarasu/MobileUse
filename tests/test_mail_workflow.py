@@ -62,8 +62,9 @@ def mail_fixture(tmp_path):
     (assets / "detector.yaml").write_text(json.dumps({"templates": templates}))
     manifest = assets / "pages.yaml"
     manifest.write_text(json.dumps({"width": 400, "height": 600, "detector": "detector.yaml", "pages": pages}))
-    shutil.copytree(PROJECT_ROOT / "skills/browndust2-mail-reward", root / "skills/browndust2-mail-reward",
-                    ignore=shutil.ignore_patterns("__pycache__"))
+    for skill in ("browndust2-mail-reward", "browndust2-start-game"):
+        shutil.copytree(PROJECT_ROOT / "skills" / skill, root / "skills" / skill,
+                        ignore=shutil.ignore_patterns("__pycache__"))
     binding = root / "skills/browndust2-mail-reward/runtime.yaml"
     data = yaml.safe_load(binding.read_text())
     data["workflow"]["perception"]["resource"] = "assets/mail/pages.yaml"
@@ -71,6 +72,8 @@ def mail_fixture(tmp_path):
     game_dir = root / "games/browndust2"
     game_dir.mkdir(parents=True)
     shutil.copyfile(PROJECT_ROOT / "games/browndust2/config.yaml", game_dir / "config.yaml")
+    lobby = Path("games/browndust2/resources/detectors/mail-lobby")
+    shutil.copytree(PROJECT_ROOT / lobby, root / lobby)
     screens["unknown"] = screenshot(Image.new("RGB", (400, 600), "black"))
     return root, manifest, screens
 
@@ -187,7 +190,7 @@ def run_local(mail_fixture, tmp_path, *, pages=None, guard=None, device=None, **
 
 
 def test_local_runner_reviews_claim_and_rechecks_every_target(mail_fixture, tmp_path):
-    result, device, guard = run_local(mail_fixture, tmp_path, task_id="领取邮箱奖励")
+    result, device, guard = run_local(mail_fixture, tmp_path, task_id="邮箱物品领取")
     assert result["status"] == "completed" and len(device.actions) == 3
     assert result["workflow"]["completion_outcome"] == "claimed"
     assert result["api_calls"] == guard.calls == 1
@@ -240,8 +243,9 @@ def test_unknown_input_outcome_does_not_replay_or_advance(mail_fixture, tmp_path
     assert result["workflow"]["unknown_input"]["node"] == "claim-mail"
 
 
-def test_missing_workflow_resource_fails_before_runtime(mail_fixture, tmp_path):
-    mail_fixture[1].unlink()
+@pytest.mark.parametrize("resource", ["assets/mail/pages.yaml", "games/browndust2/resources/detectors/mail-lobby/envelope.png"])
+def test_missing_workflow_resource_fails_before_runtime(mail_fixture, tmp_path, resource):
+    (mail_fixture[0] / resource).unlink()
     with pytest.raises(ValueError, match="page resource"):
         run_local(mail_fixture, tmp_path)
     assert not (tmp_path / "logs").exists()

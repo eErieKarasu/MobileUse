@@ -1,0 +1,20 @@
+.desk > .home-page {
+  grid-row: 1 / 3;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-self: stretch;
+  align-content: start;
+  gap: var(--card-gap);
+  margin-block-start: var(--page-padding);
+}
+
+.home-run-summary { min-width: 0; padding: var(--card-padding); }
+.home-run-summary h3 {
+  margin-bottom: var(--space-3);
+  font-size: var(--font-section);
+  font-weight: 650;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.home-run-summary p { color: var(--text-secondary); margin-top: var(--space-1); overflow-wrap: anywhere; }
+.home-run-summary button { margin-top: var(--space-4); }

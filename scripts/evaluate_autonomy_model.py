@@ -23,9 +23,9 @@ def main():
     from dotenv import load_dotenv
     from agent.model import RemoteVisionModel
     from examples.autonomous_ui import SyntheticUI
-    from games.base import load_game
+    from app_automation.config import load_game
     from settings import load_settings,Limits,ModelSettings
-    from games.browndust2.autonomy import AutonomousRequest
+    from app_automation.apps.browndust2.autonomy import AutonomousRequest
     from tasks.runner import run_tasks
     root=Path(__file__).resolve().parents[1]
     settings=load_settings(args.config)

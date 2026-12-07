@@ -1,0 +1,11 @@
+import type { BatchProgress } from './apps/browndust2/batchProgress';
+
+export type Bounds={left:number;top:number;right:number;bottom:number};
+export type Effect={outcome:string;evidence:string;action_id:string|null;subgoal_complete:boolean};
+export type Decision={move:{action:string;args:Record<string,number>};reason:string;observation:string;target:string;target_bounds:Bounds|null;confidence:number;expected_effect?:string;operation?:string;cost?:Record<string,unknown>;previous_effect?:Effect};
+export type Verdict={allow:boolean;reason:string;risks:string[];resource:string;previous_effect?:Effect;completion_verified:boolean};
+export type Event={event:string;timestamp:string;step?:number;phase?:string;status?:string;reason?:string;latency_ms?:number;matched?:boolean;attempt?:number;observed_packages?:string[];screenshot?:string;source_screenshot?:string;scene?:string|null;node?:string|null;wait_since?:string|null;outcome?:string|null};
+export type Target={name:string;bounds:Bounds;role:string;evidence:string};
+export type Step={number:number;decision:Decision|null;intent:Decision|null;guard:Verdict|null;final_guard:Verdict|null;grounding:{target:Target;text_status:string}|null;target_reviews:{phase:string;matched:boolean;reason:string;target_location:{candidates:Target[]}}[];screenshots:string[];events:Event[];dispatch:{id:string|null;action?:Decision['move']|null;status:string}|null;effect:Effect|null;proposal_source:'workflow'|'model'|null;workflow_node:string|null;subgoal_id?:string|null};
+export type RunSummary={id:string;game:string;task_id:string;goal:string;status:string;phase:string;started_at:string;updated_at:string;latest_step:number;serial?:string|null};
+export type Run=RunSummary&{batch_progress?:BatchProgress|null;reason:string;planning_mode:string;screenshot:string|null;screenshot_times?:Record<string,string>;steps:Step[];subgoals:{id:string;goal:string;expected_evidence:string;state:string}[];progress:{attempted?:Record<string,number>;observed?:Record<string,number>;spent?:Record<string,number>;verified_subgoals?:Record<string,{evidence?:string}>;free_draws_attempted?:number;free_draws_observed?:number};stats:{api_calls:number;executed_actions:number;replans:number;elapsed_seconds:number|null};events:Event[];event_count:number;limits:{max_steps?:number};skill:string|null};

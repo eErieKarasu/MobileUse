@@ -8,7 +8,7 @@ from mobile.adb import ADB
 from mobile.device import MobileRuntime
 from agent.schemas import Decision, GuardVerdict
 from safety.freshness import validate_freshness
-from games.browndust2.supervised_navigation import read_navigation_evidence
+from app_automation.apps.browndust2.supervised_navigation import read_navigation_evidence
 from safety.policy import SafetyPolicy
 from mobile.screenshot import Screenshot
 root=Path(__file__).resolve().parents[1]

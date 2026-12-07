@@ -10,6 +10,10 @@ class ModelError(RuntimeError):
         self.retryable = retryable
 
 
+class ModelTimeout(ModelError):
+    """The provider exceeded its request timeout."""
+
+
 @dataclass
 class Reply:
     raw: str
@@ -49,6 +53,9 @@ class DeferredVisionModel:
 
     def review(self, screen, decision, context, timeout):
         return self._get().review(screen, decision, context, timeout)
+
+    def review_text(self, context, prompt, schema, timeout):
+        return self._get().review_text(context, prompt, schema, timeout)
 
     def close(self):
         if self.model is not None:

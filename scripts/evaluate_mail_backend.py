@@ -96,7 +96,7 @@ def main():
     from perception.replay import evaluate
     from perception.template import TemplateDetector
     from perception.template_observer import TemplatePageObserver
-    from games.browndust2.mail import MailWorkflow
+    from app_automation.apps.browndust2.mail import MailWorkflow
     started = time.perf_counter()
     recognizer = PageRecognizer(root / "games/browndust2/resources/detectors/mail-ui/pages.yaml",
                                detector_factory=MaaDetector if args.backend == "maa" else TemplateDetector)

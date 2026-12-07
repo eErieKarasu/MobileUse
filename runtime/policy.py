@@ -44,7 +44,7 @@ class SafetyPolicy:
         if decision.confidence < self.min_confidence:
             raise LowConfidence('Low confidence')
         move, bounds = decision.move, decision.target_bounds
-        if move.action in {'tap', 'finish'} and bounds is None:
+        if move.action in decision.required_target_actions and bounds is None:
             raise InvalidGeometry('Missing complete target bounding box')
         if bounds is not None:
             if not (0 <= bounds.left < bounds.right < screen.width and 0 <= bounds.top < bounds.bottom < screen.height):

@@ -6,11 +6,15 @@ tasks:
   - id: mail_reward
     skill: browndust2-mail-reward
     goal: >-
-      通过主界面或菜单进入邮件，只领取邮件中明确可免费领取的奖励。
+      在主页点击右上角的信封按钮进入普通邮箱，有可免费领取的物品时点击右下角的“全部领取”。
       当前可能位于格鲁菲餐厅，可使用清晰的主页或返回菜单按钮导航。
       不控制角色移动，不处理餐厅经营、商店、抽卡或其他任务，不删除邮件。
       若当前截图明确显示没有可领取的邮件奖励，则完成；找不到可靠入口或出现风险页面则停止。
     allow_natural_stamina: false
+  - id: start_game
+    skill: browndust2-start-game
+    goal: 启动棕色尘埃2，在标题页点击 TOUCH TO START 进入游戏，返回大厅并确认大厅可见。
+    explicit_only: true
 
 blocked_regions: []
 

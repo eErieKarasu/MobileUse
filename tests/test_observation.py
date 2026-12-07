@@ -70,6 +70,24 @@ def test_identical_pixels_do_not_allow_reusing_an_old_capture_timestamp():
         observed(first).validate_for(second)
 
 
+@pytest.mark.parametrize(("width", "shift", "accepted"), [(11, 1, False), (120, 2, True), (1200, 13, False)])
+def test_visual_drift_budget_depends_on_control_size_and_is_capped(width, shift, accepted):
+    original = Box(left=20, top=20, right=20 + width, bottom=140)
+    latest = original.model_copy(update={"left": original.left + shift, "right": original.right + shift})
+    assert original.supports_same_input(latest, (original.center,)) is accepted
+
+
+def test_repeated_label_in_another_part_of_the_control_does_not_explain_drift():
+    first = observed(frame()).elements[0]
+    left = Box(left=32, top=45, right=62, bottom=75)
+    evidence = first.evidence[0].model_copy(update={"source": "ocr", "detail": "Apply", "region": left})
+    first = first.model_copy(update={"evidence": [evidence]})
+    other_label = Box(left=104, top=45, right=134, bottom=75)
+    second = first.model_copy(update={"bounds": first.bounds.model_copy(update={"left": 31}),
+                                      "evidence": [evidence.model_copy(update={"region": other_label})]})
+    assert "visual evidence moved" in first.input_mismatch(second, (first.bounds.center,))
+
+
 def test_explicit_crop_resize_mapping_returns_original_exclusive_pixels():
     screen = frame(size=(1000, 600))
     transform = CoordinateTransform(view_width=400, view_height=200,

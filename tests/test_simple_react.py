@@ -114,6 +114,70 @@ def test_exact_button_label_elsewhere_still_rejects_wrong_position():
         check_navigation(turn,observation,observation,text,text)
 
 
+@pytest.mark.parametrize('recheck', [
+    {},
+    {'scene_status': 'unknown'},
+    {'scene_status': 'ambiguous'},
+    {'overlay_state': 'unknown'},
+])
+def test_navigation_ocr_drift_requires_the_previously_verified_page_and_overlay(tmp_path, monkeypatch, recheck):
+    observe = MemoryObserver.observe
+
+    def observe_ocr(self, screen):
+        observation = observe(self, screen)
+        element = observation.elements[0]
+        if element.role != 'button':
+            return observation
+        bounds = element.bounds
+        if self.ui.captures == 2:
+            bounds = bounds.model_copy(update={'left': bounds.left + 2, 'right': bounds.right + 2})
+        evidence = element.evidence[0].model_copy(update={
+            'source': 'ocr', 'producer': 'test-ocr', 'detail': element.text, 'region': bounds, 'score': .99})
+        element = element.model_copy(update={'bounds': bounds, 'evidence': [evidence]})
+        updates = recheck if self.ui.captures == 2 else {}
+        return observation.model_copy(update={'elements': [element], **updates})
+
+    monkeypatch.setattr(MemoryObserver, 'observe', observe_ocr)
+    result, ui, _ = execute_goal(tmp_path, ScriptedPlanner(), max_replans=0)
+    if recheck:
+        assert result['status'] == 'stopped' and 'could no longer be verified' in result['reason']
+        assert ui.actions == []
+    else:
+        assert result['status'] == 'completed' and result['replans'] == 0
+        assert ui.actions == [(359, 404)]
+
+
+@pytest.mark.parametrize('changed_frame', ['reference', 'latest'])
+@pytest.mark.parametrize('fault', ['overlap', 'uncertain', 'provider', 'missing'])
+def test_navigation_requires_unambiguous_control_in_both_frames(changed_frame, fault):
+    from core.contracts import GoalDecision
+    from perception.observation import ObservationUncertainty
+    from runtime.preconditions import check_navigation
+    from runtime.targeting import TargetingError
+
+    ui = MemoryUI()
+    screen = ui.screenshot()
+    observation = MemoryObserver(ui).observe(screen)
+    context = dict(observation=observation.model_dump(), autonomy={'pending_action': None})
+    turn = GoalDecision.model_validate_json(ScriptedPlanner().plan_task(screen, context, 10).raw)
+    element = observation.elements[0]
+    if fault == 'overlap':
+        other = element.model_copy(update={'key': 'overlay-icon', 'id': 'overlay-icon', 'role': 'icon'})
+        changed = observation.model_copy(update={'elements': [element, other]})
+    elif fault == 'uncertain':
+        uncertainty = ObservationUncertainty(scope='element', aspect='identity', element_key=element.key,
+                                             region=None, detail='Multiple labels match')
+        changed = observation.model_copy(update={'uncertainty_items': [uncertainty]})
+    elif fault == 'provider':
+        changed = observation.model_copy(update={'observer_id': 'different-provider'})
+    else:
+        changed = observation.model_copy(update={'elements': []})
+
+    reference, latest = (changed, observation) if changed_frame == 'reference' else (observation, changed)
+    with pytest.raises(TargetingError):
+        check_navigation(turn, reference, latest)
+
+
 @pytest.mark.parametrize('change',['animation','price','count','missing','low_confidence_only'])
 def test_reviewed_resource_continuity_preserves_costs_and_rejects_weak_evidence(change):
     from runtime.preconditions import reviewed_text_continuity

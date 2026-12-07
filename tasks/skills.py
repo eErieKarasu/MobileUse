@@ -11,16 +11,14 @@ from typing import TYPE_CHECKING, Literal
 import yaml
 from pydantic import Field
 
+from core.paths import PROJECT_ROOT
 from core.schemas import StrictModel
-from games.base import GameConfig, TaskConfig
+from app_automation.config import GameConfig, TaskConfig
 from tasks.workflow import TaskIdentity, Workflow, WorkflowBinding
 from core.contracts import CapabilityGrant
 
 if TYPE_CHECKING:
     from tasks.registry import RuntimeRegistry
-
-
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
 class SkillBinding(StrictModel):
@@ -30,7 +28,7 @@ class SkillBinding(StrictModel):
     task_id: str
     aliases: list[str] = Field(default_factory=list)
     workflow: WorkflowBinding | None = None
-    mode: Literal["task", "autonomous"] = "task"
+    mode: Literal["task", "startup", "autonomous"] = "task"
     allowed_capabilities: list[str] = Field(default_factory=list)
     capability_limits: list[CapabilityGrant] = Field(default_factory=list)
 
@@ -85,7 +83,9 @@ def load_task_skill(project_root: Path, name: str, game_id: str,
     if (binding.name, binding.game_id, binding.package, binding.task_id) != (
             name, game_id, package, task_id):
         raise ValueError("Task skill binding does not match the game, package and task")
-    if binding.mode == "task" and (binding.allowed_capabilities or binding.capability_limits):
+    if binding.mode == "startup" and binding.workflow is None:
+        raise ValueError("Startup skill requires a local workflow")
+    if binding.mode != "autonomous" and (binding.allowed_capabilities or binding.capability_limits):
         raise ValueError("Task skills cannot implicitly grant autonomous capabilities")
     return TaskSkill(name, str(files[1].relative_to(root)),
                      hashlib.sha256(manifest + b"\0" + document).hexdigest(),
@@ -107,6 +107,11 @@ def prepare_workflow_factories(prepared: list[tuple[TaskConfig, TaskSkill | None
 
 def prepare_workflows(prepared: list[tuple[TaskConfig, TaskSkill | None]], project_root: Path,
                       registry: RuntimeRegistry | None = None, *, autonomous_request=None) -> list[Workflow]:
+    return prepare_sequence_workflows([(task, skill, autonomous_request) for task, skill in prepared],
+                                      project_root, registry)
+
+
+def prepare_sequence_workflows(jobs, project_root, registry=None):
     """Build all explicitly requested workflows before touching a device/log.
 
     Missing dependencies/resources raise; there is no remote/no-skill fallback.
@@ -114,16 +119,18 @@ def prepare_workflows(prepared: list[tuple[TaskConfig, TaskSkill | None]], proje
     from tasks.graph import GraphWorkflow
     workflows = []
     try:
-        for factory in prepare_workflow_factories(prepared, project_root, registry):
+        prepared = [(task, skill) for task, skill, _ in jobs]
+        for factory, (_, _, autonomous_request) in zip(prepare_workflow_factories(prepared, project_root, registry), jobs):
             workflow = factory()
+            workflows.append(workflow)
             if isinstance(workflow, GraphWorkflow):
                 workflow = workflow.for_request(autonomous_request)
-            workflows.append(workflow)
+                workflows[-1] = workflow
             if autonomous_request is not None and not isinstance(workflow, GraphWorkflow):
                 raise ValueError("Hybrid goal requires a bound graph workflow")
             if isinstance(workflow, GraphWorkflow):
                 workflow.validate_request(autonomous_request)
-    except Exception:
+    except BaseException:
         for workflow in workflows:
             close = getattr(workflow.observer, "close", None)
             if callable(close):
@@ -151,13 +158,14 @@ def prepare_tasks(game: GameConfig, game_id: str, task_id: str | None = None,
                for c in contract.capabilities):
             raise ValueError('Requested capability or budget exceeds the bound skill')
         return [(task.model_copy(update={"goal": request.goal}), skill)]
-    if not game.tasks:
+    configured = [task for task in game.tasks if task_id is not None or not task.explicit_only]
+    if not configured:
         raise ValueError("No configured tasks selected; use an explicit autonomous goal")
-    if any(not task.skill for task in game.tasks):
+    if any(not task.skill for task in configured):
         raise ValueError('Configured tasks require a bound runtime skill; no unskilled fallback')
     prepared = [(task, load_task_skill(project_root, task.skill, game_id,
                                      game.game.package, task.id) if task.skill else None)
-                for task in game.tasks]
+                for task in configured]
     if task_id is None:
         return prepared
     request = task_id.strip()
@@ -166,3 +174,33 @@ def prepare_tasks(game: GameConfig, game_id: str, task_id: str | None = None,
     if len(selected) != 1:
         raise ValueError("Task request must match exactly one enabled task ID or skill alias")
     return selected
+
+
+def prepare_sequence(game, game_id, task_id, project_root, autonomous_request=None, then_request=None,
+                     *, then_task_id=None, followups=()):
+    """Resolve every contract before launch. Each followup is a (task ID, request) pair with one value set."""
+    selections = [(task_id, autonomous_request), *followups]
+    if then_task_id is not None:
+        selections.append((then_task_id, None))
+    if then_request is not None:
+        selections.append((None, then_request))
+    if len(selections) > 1 and (None, None) in selections:
+        raise ValueError("A task sequence requires an explicit selection for each step")
+    jobs = []
+    for selector, request in selections:
+        selected = prepare_tasks(game, game_id, selector, project_root, autonomous_request=request)
+        jobs.extend((task, skill, request) for task, skill in selected)
+    if len(selections) == 1:
+        return jobs
+    if len({task.id for task, _, _ in jobs}) != len(jobs):
+        raise ValueError("Each task may only appear once in a sequence")
+    for _, skill, request in jobs:
+        if not skill or not skill.workflow:
+            raise ValueError("Each task in a sequence requires a bound workflow")
+        if request is None and skill.mode not in {"startup", "task"}:
+            raise ValueError("An autonomous skill requires an explicit goal")
+        if request is not None:
+            goals = skill.workflow.parameters.get("batch_goals", ())
+            if request.goal.strip() not in goals or not getattr(request, "allow_free_gacha", False):
+                raise ValueError("A goal in a sequence requires a bound batch goal and explicit free draw permission")
+    return jobs

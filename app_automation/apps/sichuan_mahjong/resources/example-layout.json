@@ -1,0 +1,378 @@
+{
+  "width": 600,
+  "height": 380,
+  "phase": {
+    "box": {
+      "left": 12,
+      "top": 34,
+      "right": 94,
+      "bottom": 60
+    },
+    "values": {
+      "discard": {
+        "image": "example-table.png",
+        "box": {
+          "left": 12,
+          "top": 34,
+          "right": 94,
+          "bottom": 60
+        }
+      }
+    }
+  },
+  "offers": {
+    "box": {
+      "left": 104,
+      "top": 34,
+      "right": 186,
+      "bottom": 60
+    },
+    "values": {
+      "hu+pass": {
+        "image": "example-table.png",
+        "box": {
+          "left": 104,
+          "top": 34,
+          "right": 186,
+          "bottom": 60
+        }
+      }
+    }
+  },
+  "incoming_seat": {
+    "box": {
+      "left": 196,
+      "top": 34,
+      "right": 278,
+      "bottom": 60
+    },
+    "values": {
+      "none": {
+        "image": "example-table.png",
+        "box": {
+          "left": 196,
+          "top": 34,
+          "right": 278,
+          "bottom": 60
+        }
+      }
+    }
+  },
+  "remaining": {
+    "box": {
+      "left": 288,
+      "top": 34,
+      "right": 370,
+      "bottom": 60
+    },
+    "values": {
+      "47": {
+        "image": "example-table.png",
+        "box": {
+          "left": 288,
+          "top": 34,
+          "right": 370,
+          "bottom": 60
+        }
+      }
+    }
+  },
+  "seats": [
+    {
+      "river": [
+        {
+          "box": {
+            "left": 261,
+            "top": 69,
+            "right": 361,
+            "bottom": 109
+          }
+        }
+      ],
+      "melds": [
+        {
+          "box": {
+            "left": 381,
+            "top": 70,
+            "right": 500,
+            "bottom": 108
+          },
+          "empty": {
+            "image": "example-table.png",
+            "box": {
+              "left": 381,
+              "top": 70,
+              "right": 500,
+              "bottom": 108
+            }
+          }
+        }
+      ],
+      "revealed": [],
+      "missing": {
+        "box": {
+          "left": 75,
+          "top": 70,
+          "right": 157,
+          "bottom": 96
+        },
+        "values": {
+          "p": {
+            "image": "example-table.png",
+            "box": {
+              "left": 75,
+              "top": 70,
+              "right": 157,
+              "bottom": 96
+            }
+          }
+        }
+      },
+      "won": {
+        "box": {
+          "left": 165,
+          "top": 70,
+          "right": 247,
+          "bottom": 96
+        },
+        "values": {
+          "no": {
+            "image": "example-table.png",
+            "box": {
+              "left": 165,
+              "top": 70,
+              "right": 247,
+              "bottom": 96
+            }
+          }
+        }
+      }
+    },
+    {
+      "river": [
+        {
+          "box": {
+            "left": 261,
+            "top": 121,
+            "right": 361,
+            "bottom": 161
+          }
+        }
+      ],
+      "melds": [
+        {
+          "box": {
+            "left": 381,
+            "top": 122,
+            "right": 500,
+            "bottom": 160
+          },
+          "empty": {
+            "image": "example-table.png",
+            "box": {
+              "left": 381,
+              "top": 122,
+              "right": 500,
+              "bottom": 160
+            }
+          }
+        }
+      ],
+      "revealed": [],
+      "missing": {
+        "box": {
+          "left": 75,
+          "top": 122,
+          "right": 157,
+          "bottom": 148
+        },
+        "values": {
+          "m": {
+            "image": "example-table.png",
+            "box": {
+              "left": 75,
+              "top": 122,
+              "right": 157,
+              "bottom": 148
+            }
+          }
+        }
+      },
+      "won": {
+        "box": {
+          "left": 165,
+          "top": 122,
+          "right": 247,
+          "bottom": 148
+        },
+        "values": {
+          "no": {
+            "image": "example-table.png",
+            "box": {
+              "left": 165,
+              "top": 122,
+              "right": 247,
+              "bottom": 148
+            }
+          }
+        }
+      }
+    },
+    {
+      "river": [
+        {
+          "box": {
+            "left": 261,
+            "top": 173,
+            "right": 361,
+            "bottom": 213
+          }
+        }
+      ],
+      "melds": [
+        {
+          "box": {
+            "left": 381,
+            "top": 174,
+            "right": 500,
+            "bottom": 212
+          },
+          "empty": {
+            "image": "example-table.png",
+            "box": {
+              "left": 381,
+              "top": 174,
+              "right": 500,
+              "bottom": 212
+            }
+          }
+        }
+      ],
+      "revealed": [],
+      "missing": {
+        "box": {
+          "left": 75,
+          "top": 174,
+          "right": 157,
+          "bottom": 200
+        },
+        "values": {
+          "s": {
+            "image": "example-table.png",
+            "box": {
+              "left": 75,
+              "top": 174,
+              "right": 157,
+              "bottom": 200
+            }
+          }
+        }
+      },
+      "won": {
+        "box": {
+          "left": 165,
+          "top": 174,
+          "right": 247,
+          "bottom": 200
+        },
+        "values": {
+          "no": {
+            "image": "example-table.png",
+            "box": {
+              "left": 165,
+              "top": 174,
+              "right": 247,
+              "bottom": 200
+            }
+          }
+        }
+      }
+    },
+    {
+      "river": [
+        {
+          "box": {
+            "left": 261,
+            "top": 225,
+            "right": 361,
+            "bottom": 265
+          }
+        }
+      ],
+      "melds": [
+        {
+          "box": {
+            "left": 381,
+            "top": 226,
+            "right": 500,
+            "bottom": 264
+          },
+          "empty": {
+            "image": "example-table.png",
+            "box": {
+              "left": 381,
+              "top": 226,
+              "right": 500,
+              "bottom": 264
+            }
+          }
+        }
+      ],
+      "revealed": [],
+      "missing": {
+        "box": {
+          "left": 75,
+          "top": 226,
+          "right": 157,
+          "bottom": 252
+        },
+        "values": {
+          "p": {
+            "image": "example-table.png",
+            "box": {
+              "left": 75,
+              "top": 226,
+              "right": 157,
+              "bottom": 252
+            }
+          }
+        }
+      },
+      "won": {
+        "box": {
+          "left": 165,
+          "top": 226,
+          "right": 247,
+          "bottom": 252
+        },
+        "values": {
+          "no": {
+            "image": "example-table.png",
+            "box": {
+              "left": 165,
+              "top": 226,
+              "right": 247,
+              "bottom": 252
+            }
+          }
+        }
+      }
+    }
+  ],
+  "hand": {
+    "box": {
+      "left": 12,
+      "top": 307,
+      "right": 423,
+      "bottom": 354
+    }
+  },
+  "drawn": {
+    "box": {
+      "left": 385,
+      "top": 307,
+      "right": 420,
+      "bottom": 354
+    }
+  }
+}

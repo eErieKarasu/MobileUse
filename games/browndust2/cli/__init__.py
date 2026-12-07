@@ -1,1 +1,1 @@
-"""Implementations of BrownDust2 development commands."""
+"""Compatibility namespace for BrownDust2 automation."""

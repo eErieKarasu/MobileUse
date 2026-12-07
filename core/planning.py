@@ -1,6 +1,6 @@
 """Goal planning contracts, independent of applications and transport."""
 from __future__ import annotations
-from typing import Literal, Annotated
+from typing import Literal, Annotated, Union, get_args
 from dataclasses import dataclass
 from functools import lru_cache
 import hashlib
@@ -13,7 +13,7 @@ def coordinate_bound_schema(base, coordinate_space):
     """Bound every model-authored coordinate on the declared wire canvas."""
     if coordinate_space != 'normalized_1000' or not issubclass(base, Decision):
         return base
-    from core.schemas import TargetBounds, Tap, TapArgs, Swipe, SwipeArgs, Wait, Control
+    from core.schemas import TargetBounds, Tap, TapArgs, Swipe, SwipeArgs
     coordinate = Annotated[int, Field(ge=0, le=1000)]
     bounds = create_model('NormalizedActionBounds', __base__=TargetBounds,
                           **{k:(coordinate, ...) for k in ('left','top','right','bottom')})
@@ -23,8 +23,10 @@ def coordinate_bound_schema(base, coordinate_space):
                               **{k:(coordinate,...) for k in ('x1','y1','x2','y2')})
     tap = create_model('NormalizedTap', __base__=Tap, args=(tap_args,...))
     swipe = create_model('NormalizedSwipe', __base__=Swipe, args=(swipe_args,...))
+    moves = tuple({Tap: tap, Swipe: swipe}.get(move, move)
+                  for move in get_args(base.model_fields['move'].annotation))
     return create_model(base.__name__+'_Coordinates', __base__=base,
-                        move=(tap | swipe | Wait | Control,...), target_bounds=(bounds | None,...))
+                        move=(Union[moves],...), target_bounds=(bounds | None,...))
 
 class Subgoal(StrictModel):
     id: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,80}$")

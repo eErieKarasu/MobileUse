@@ -11,5 +11,6 @@ workflow:
       max_seconds: 180.0
       request_seconds: 45.0
 aliases:
+  - 邮箱物品领取
   - 领取邮箱奖励
   - 领取邮件奖励

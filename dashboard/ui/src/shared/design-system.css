@@ -1,0 +1,136 @@
+/* Shared by every dashboard view, including fullscreen panels and dialogs. */
+:root {
+  --app-bg: #f2f2f5;
+  --surface: #fafafc;
+  --canvas: #1c1d23;
+  --text: #202128;
+  --text-muted: #85858f;
+  --border: #dcdce4;
+  --accent: #7868d9;
+  --success: #79b875;
+  --danger: #c85c60;
+
+  --text-secondary: #696973;
+  --surface-hover: color-mix(in srgb, var(--border) 40%, var(--surface));
+  --accent-ink: color-mix(in srgb, var(--accent) 76%, var(--text));
+  --accent-soft: color-mix(in srgb, var(--accent) 11%, var(--surface));
+  --success-ink: color-mix(in srgb, var(--success) 47%, var(--text));
+  --danger-ink: color-mix(in srgb, var(--danger) 72%, var(--text));
+  --danger-soft: color-mix(in srgb, var(--danger) 10%, var(--surface));
+  --on-canvas: var(--surface);
+  --on-canvas-muted: color-mix(in srgb, var(--on-canvas) 72%, var(--canvas));
+  --canvas-border: color-mix(in srgb, var(--on-canvas) 24%, var(--canvas));
+  --canvas-hover: color-mix(in srgb, var(--on-canvas) 9%, var(--canvas));
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --page-padding: var(--space-6);
+  --card-gap: var(--space-4);
+  --card-padding: var(--space-5);
+  --radius-card: 18px;
+  --radius-control: 9px;
+  --control-height: 38px;
+  --icon-size: 20px;
+  --font-page: 28px;
+  --font-section: 18px;
+  --font-body: 14px;
+  --font-caption: 12px;
+  --font-ui: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
+}
+
+/* Keep the primitives below feature-specific layout rules in the cascade. */
+@layer base {
+  :root {
+    font-family: var(--font-ui);
+    font-size: var(--font-body);
+    line-height: 1.5;
+    color: var(--text);
+    background: var(--app-bg);
+    color-scheme: light;
+    font-synthesis: none;
+  }
+  body { margin: 0; min-height: 100svh; }
+  button, input, select, textarea { font: inherit; }
+  button:enabled, select:enabled { cursor: pointer; }
+  :disabled { cursor: default; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  ::selection { background: var(--accent-soft); color: var(--accent-ink); }
+  svg { flex-shrink: 0; }
+}
+
+@layer components {
+  .ui-page-title {
+    font-size: var(--font-page);
+    line-height: 1.25;
+    letter-spacing: -.035em;
+    font-weight: 650;
+    overflow-wrap: anywhere;
+  }
+  .ui-card {
+    min-width: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    background: var(--surface);
+    color: var(--text);
+  }
+  .ui-field {
+    min-width: 0;
+    min-height: var(--control-height);
+    max-width: 100%;
+    padding-inline: var(--space-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-control);
+    color: var(--text);
+    background: var(--surface);
+  }
+  select.ui-field:hover:enabled { background: var(--surface-hover); }
+  .ui-field-on-canvas {
+    padding-inline: var(--space-3);
+    color: var(--on-canvas);
+    background: var(--canvas-hover);
+    border-color: var(--canvas-border);
+  }
+  .ui-field:disabled { opacity: .6; }
+  .ui-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    min-height: var(--control-height);
+    padding: 0 var(--space-3);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-control);
+    background: var(--surface);
+    color: var(--text);
+    font-size: var(--font-body);
+    font-weight: 550;
+    line-height: 1.4;
+    text-decoration: none;
+  }
+  .ui-button:hover:not(:disabled) { background: var(--surface-hover); }
+  .ui-button > svg { width: var(--icon-size); height: var(--icon-size); }
+  .ui-primary { background: var(--accent-ink); color: var(--on-canvas); border-color: transparent; }
+  .ui-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent-ink) 88%, var(--text)); }
+  .ui-on-canvas { background: transparent; border-color: var(--canvas-border); color: var(--on-canvas); }
+  .ui-on-canvas:hover:not(:disabled) { background: var(--canvas-hover); }
+  .ui-inverse { border-color: transparent; background: var(--on-canvas); color: var(--canvas); }
+  .ui-inverse:hover:not(:disabled) { background: var(--border); }
+  .ui-button:disabled { opacity: .52; }
+}
+
+@media (max-width: 790px) {
+  :root {
+    --page-padding: var(--space-4);
+    --card-padding: var(--space-4);
+    --font-page: 24px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; }
+}

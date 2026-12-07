@@ -14,5 +14,6 @@ workflow:
         request_seconds: 45.0
       local_seconds: 10.0
 aliases:
+  - 邮箱物品领取
   - 领取邮箱奖励
   - 领取邮件奖励

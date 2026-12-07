@@ -65,7 +65,10 @@ def test_device_selection_fails_closed(monkeypatch, output):
 
 def test_explicit_device_remains_pinned(monkeypatch):
     adb = ADB(serial="y")
-    monkeypatch.setattr(adb, "command", lambda *args, **kwargs: b"x\tdevice\ny\tdevice\n")
+    def enumerate_devices(*args, targeted):
+        assert args == ("devices",) and targeted is False
+        return b"x\tdevice\ny\tdevice\n"
+    monkeypatch.setattr(adb, "command", enumerate_devices)
     assert adb.connect() == "y"
 
 
@@ -77,6 +80,8 @@ def test_corrupt_png_is_rejected():
 @pytest.mark.parametrize("output,ok", [
     (b"topResumedActivity=ActivityRecord{ab u0 com.test.game/.Main t2}", True),
     (b"mResumedActivity: ActivityRecord{ab u0 com.test.game/.Main t2}", True),
+    (b"topResumedActivity=ActivityRecord{ab u0 com.test.game/.Main t2}\n"
+     b"mResumedActivity: ActivityRecord{cd u0 com.android.settings/.Main t3}", False),
     (b"topResumedActivity=ActivityRecord{ab u0 com.android.settings/.Main t2}", False),
     (b"", False),
 ])

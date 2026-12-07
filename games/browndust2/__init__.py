@@ -1,1 +1,1 @@
-"""BrownDust2-specific adapters and runtime resources."""
+"""Compatibility namespace for BrownDust2 automation."""

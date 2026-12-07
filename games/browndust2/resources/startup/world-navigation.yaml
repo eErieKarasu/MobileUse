@@ -1,0 +1,18 @@
+version: 1
+backend: template
+templates:
+- id: party
+  label: party
+  image: world-party.png
+  threshold: 0.96
+  roi: {left: 232, top: 2802, right: 341, bottom: 2906}
+- id: home
+  label: home
+  image: world-home.png
+  threshold: 0.96
+  roi: {left: 887, top: 2800, right: 1015, bottom: 2907}
+- id: bag
+  label: bag
+  image: world-bag.png
+  threshold: 0.96
+  roi: {left: 1564, top: 2796, right: 1672, bottom: 2903}

@@ -1,63 +1,47 @@
+"""Shared entry point for CLI and dashboard task execution."""
 from __future__ import annotations
 
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from runtime.engine import Agent
-from runtime.runlog import RunLog
-from games.base import GameConfig, TASK_GOALS
-from runtime.policy import SafetyPolicy
-from composition import application_adapter
+from core.paths import PROJECT_ROOT
 from settings import Settings
-from tasks.skills import PROJECT_ROOT, prepare_tasks, prepare_workflows
 
 if TYPE_CHECKING:
+    from app_automation.config import GameConfig
+    from phone_agent.loop import PhoneChat
     from tasks.registry import RuntimeRegistry
 
 
-def run_tasks(device, model, guard_model, settings: Settings, game: GameConfig,
-              game_id: str, logs_root: Path, task_id: str | None = None,
+def run_tasks(device, model, guard_model, settings: Settings, game: GameConfig | None = None,
+              game_id: str | None = None, logs_root: Path | None = None, task_id: str | None = None,
               dry_run: bool = False, launch: bool = False,
               project_root: Path = PROJECT_ROOT, local_workflow: bool = False,
-              registry: RuntimeRegistry | None = None, autonomous_request=None, observer=None) -> list[dict]:
-    if local_workflow and observer is not None:
-        raise ValueError("A local workflow supplies its own observation provider")
-    selected = prepare_tasks(game, game_id, task_id, project_root, autonomous_request=autonomous_request)
-    if local_workflow and registry is None:
-        from tasks.registry import default_registry
-        registry = default_registry(settings.model)
-    workflows = prepare_workflows(selected, project_root, registry, autonomous_request=autonomous_request
-                                  ) if local_workflow else [None] * len(selected)
-    results = []
-    for index, (task, skill) in enumerate(selected):
-        workflow = workflows[index]
-        if skill:
-            print(f"自动加载技能：{skill.name} ({skill.sha256[:12]})", flush=True)
-        adapter = application_adapter(game_id, autonomous_request, allow_natural_stamina=task.allow_natural_stamina)
-        text_backend = None
-        if settings.targeting.ocr_worker:
-            if workflow is not None:
-                text_backend = getattr(workflow.observer, "text_backend", None)
-            if text_backend is None:
-                from perception.text import MacVisionTextBackend
-                worker = Path(settings.targeting.ocr_worker)
-                text_backend = MacVisionTextBackend(worker if worker.is_absolute() else project_root / worker)
-        agent = Agent(device, model, guard_model, settings.limits,
-                      SafetyPolicy(settings.safety.min_confidence, game.blocked_regions,
-                                   adapter=adapter),
-                      RunLog(logs_root, game_id, task.id),text_backend=text_backend)
-        try:
-            result = agent.run(goal=task.goal or TASK_GOALS[task.id], package=game.game.package,
-                               task_id=task.id, extra_forbidden=settings.safety.extra_forbidden,
-                               dry_run=dry_run, launch=launch and index == 0, skill=skill,
-                               workflow=workflow, autonomous_request=autonomous_request, observer=observer)
-        finally:
-            provider = workflow.observer if workflow is not None else observer
-            if provider is not None and callable(getattr(provider, "close", None)):
-                provider.close()
-        results.append(result)
-        print(f"{task.id}: {result['status']} — {result['reason']}", flush=True)
-        print(f"日志：{result['log_dir']}", flush=True)
-        if result["status"] != "completed":
-            break
-    return results
+              registry: RuntimeRegistry | None = None, autonomous_request=None, observer=None,
+              require_fresh_workflow: bool = False, then_request=None, then_task_id=None, followups=(),
+              *, phone_chat: PhoneChat | None = None, projection: dict | None = None) -> list[dict]:
+    if projection is not None:
+        from tasks.projection import analyze_projection
+        if (not game_id or any(value is not None for value in (
+                device, model, guard_model, game, phone_chat, logs_root, autonomous_request,
+                registry, observer, then_request, then_task_id))
+                or followups or dry_run or launch or local_workflow or require_fresh_workflow):
+            raise ValueError("Projection analysis accepts only a read-only observation")
+        return analyze_projection(game_id, task_id, projection, project_root)
+    if phone_chat is not None:
+        from phone_agent.loop import run_phone_turn
+        if (any(value is not None for value in (game, game_id, task_id, autonomous_request, registry,
+                                                observer, then_request, then_task_id))
+                or followups or dry_run or launch or local_workflow or require_fresh_workflow):
+            raise ValueError("Phone conversation cannot be combined with game task options")
+        return [run_phone_turn(device, model, guard_model, settings, phone_chat)]
+    if game is None or not game_id or logs_root is None:
+        raise ValueError("Game execution requires a configured game, game ID, and logs directory")
+    from app_automation.runner import run_application_tasks
+    return run_application_tasks(
+        device, model, guard_model, settings, game, game_id, logs_root, task_id,
+        dry_run=dry_run, launch=launch, project_root=project_root, local_workflow=local_workflow,
+        registry=registry, autonomous_request=autonomous_request, observer=observer,
+        require_fresh_workflow=require_fresh_workflow, then_request=then_request,
+        then_task_id=then_task_id, followups=followups,
+    )

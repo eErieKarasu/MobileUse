@@ -7,11 +7,15 @@ from pydantic import Field, JsonValue
 
 from core.schemas import Decision, StrictModel
 from perception.observation import ObservationError, ObservationProvider, ScreenObservation
-from perception.types import Box, Record
+from perception.types import MAX_VISUAL_JITTER_PX, Box, Record
 
 
 class WorkflowViolation(ValueError):
     pass
+
+
+class WorkflowScreenChanged(WorkflowViolation):
+    """A verified new screen superseded an unissued navigation input."""
 
 
 class TaskIdentity(StrictModel):
@@ -44,7 +48,7 @@ class ActionEffect(Record):
 
 
 def validate_target_continuity(before: ScreenObservation, current: ScreenObservation,
-                               key: str, decision: Decision, *, tolerance: int = 0) -> None:
+                               key: str, decision: Decision, *, tolerance: int = MAX_VISUAL_JITTER_PX) -> None:
     """The original decision must still land on the same current control."""
     if (before.observer_id != current.observer_id or
             (before.frame.width, before.frame.height) != (current.frame.width, current.frame.height)):
@@ -57,22 +61,21 @@ def validate_target_continuity(before: ScreenObservation, current: ScreenObserva
     if bounds is None:
         raise WorkflowViolation("Target evidence has no complete action bounds")
     expected = Box(left=bounds.left, top=bounds.top, right=bounds.right + 1, bottom=bounds.bottom + 1)
-    if old.bounds != expected or any(abs(getattr(new.bounds, edge) - getattr(expected, edge)) > tolerance
-                                    for edge in ("left", "top", "right", "bottom")):
-        raise WorkflowViolation("Complete target moved or no longer matches the candidate")
+    if old.bounds != expected:
+        raise WorkflowViolation("Candidate bounds do not match the original target: " + key)
     move = decision.move
-    points = [(move.args.x, move.args.y)] if move.action == "tap" else (
-        [(move.args.x1, move.args.y1), (move.args.x2, move.args.y2)] if move.action == "swipe" else [])
-    if any(not (new.bounds.left <= x < new.bounds.right and new.bounds.top <= y < new.bounds.bottom)
-           for x, y in points):
-        raise WorkflowViolation("Input no longer falls within the current target")
+    points = ((move.args.x, move.args.y),) if move.action == "tap" else (
+        ((move.args.x1, move.args.y1), (move.args.x2, move.args.y2)) if move.action == "swipe" else ())
     if before.uncertain_for({key}) or current.uncertain_for({key}):
         raise WorkflowViolation("Target or whole-scene uncertainty is unresolved")
-    if any(getattr(old, field) != getattr(new, field)
-           for field in ("role", "name", "text", "enabled", "occluded", "attributes")):
-        raise WorkflowViolation("Target semantic evidence changed")
+    if move.action == "tap" and any(hit.key != key for frame in (before, current)
+                                    for hit in frame.controls_at(move.args.x, move.args.y)):
+        raise WorkflowViolation("Another observed control covers the planned tap: " + key)
     if new.occluded is True or (move.action in {"tap", "swipe"} and new.enabled is False):
         raise WorkflowViolation("Target is covered or disabled")
+    mismatch = old.input_mismatch(new, points, max_jitter=tolerance)
+    if mismatch:
+        raise WorkflowViolation(mismatch)
 
 
 @runtime_checkable

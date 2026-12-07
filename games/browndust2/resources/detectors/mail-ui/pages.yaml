@@ -2,6 +2,7 @@
   "version": 1,
   "width": 1904,
   "height": 3040,
+  "layout_left_inset": 4,
   "detector": "detector.yaml",
   "pages": [
     {

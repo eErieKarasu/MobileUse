@@ -1,9 +1,0 @@
-export type Bounds={left:number;top:number;right:number;bottom:number};
-export type Effect={outcome:string;evidence:string;action_id:string|null;subgoal_complete:boolean};
-export type Decision={move:{action:string;args:Record<string,number>};reason:string;observation:string;target:string;target_bounds:Bounds|null;confidence:number;expected_effect?:string;operation?:string;cost?:Record<string,unknown>;previous_effect?:Effect};
-export type Verdict={allow:boolean;reason:string;risks:string[];resource:string;previous_effect?:Effect;completion_verified:boolean};
-export type Event={event:string;timestamp:string;step?:number;phase?:string;reason?:string;latency_ms?:number;matched?:boolean};
-export type Target={name:string;bounds:Bounds;role:string;evidence:string};
-export type Step={number:number;decision:Decision|null;intent:Decision|null;guard:Verdict|null;final_guard:Verdict|null;grounding:{target:Target;text_status:string}|null;target_reviews:{phase:string;matched:boolean;reason:string;target_location:{candidates:Target[]}}[];screenshots:string[];events:Event[];dispatch:{id:string;action:Decision['move'];status:string}|null;effect:Effect|null;proposal_source:'workflow'|'model'|null;workflow_node:string|null};
-export type RunSummary={id:string;game:string;task_id:string;goal:string;status:string;phase:string;started_at:string;updated_at:string;latest_step:number};
-export type Run=RunSummary&{reason:string;planning_mode:string;screenshot:string|null;steps:Step[];subgoals:{id:string;goal:string;expected_evidence:string;state:string}[];progress:{attempted?:Record<string,number>;observed?:Record<string,number>;spent?:Record<string,number>;free_draws_attempted?:number;free_draws_observed?:number};stats:{api_calls:number;executed_actions:number;replans:number;elapsed_seconds:number|null};events:Event[];event_count:number;limits:{max_steps?:number};skill:string|null};

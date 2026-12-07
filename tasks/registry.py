@@ -5,6 +5,7 @@ from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
+from threading import Lock
 
 from perception.observation import ObservationProvider
 from tasks.workflow import ObserverBinding, TaskIdentity, Workflow, WorkflowBinding
@@ -21,24 +22,47 @@ class WorkflowRegistration:
 
 
 class RuntimeRegistry:
-    def __init__(self):
+    def __init__(self, *, workflows_for=None):
         self._observers: dict[str, ObserverFactory] = {}
         self._workflows: dict[str, WorkflowRegistration] = {}
+        self._workflows_for = workflows_for
+        self._loaded_apps: set[str] = set()
+        self._lock = Lock()
 
     def register_observer(self, name: str, factory: ObserverFactory) -> None:
-        if name in self._observers:
-            raise ValueError("Duplicate observer registration: " + name)
-        self._observers[name] = factory
+        with self._lock:
+            if name in self._observers:
+                raise ValueError("Duplicate observer registration: " + name)
+            self._observers[name] = factory
 
     def register_workflow(self, name: str, bindings: set[tuple[str, str, str]], factory: WorkflowFactory) -> None:
-        if name in self._workflows or not bindings:
-            raise ValueError("Duplicate or unbound workflow registration: " + name)
-        self._workflows[name] = WorkflowRegistration(frozenset(bindings), factory)
+        with self._lock:
+            if name in self._workflows or not bindings:
+                raise ValueError("Duplicate or unbound workflow registration: " + name)
+            self._workflows[name] = WorkflowRegistration(frozenset(bindings), factory)
+
+    def _load_app(self, game_id):
+        if self._workflows_for is None:
+            return
+        with self._lock:
+            if game_id in self._loaded_apps:
+                return
+            register = self._workflows_for(game_id)
+            if register is None:
+                return
+            # A failed or conflicting app registration must leave the existing registry intact.
+            staging = RuntimeRegistry()
+            staging._observers = self._observers.copy()
+            staging._workflows = self._workflows.copy()
+            register(staging)
+            self._observers, self._workflows = staging._observers, staging._workflows
+            self._loaded_apps.add(game_id)
 
     def bind(self, identity: TaskIdentity, binding: WorkflowBinding, project_root: Path) -> Callable[[], Workflow]:
         # Capture validated copies, so caller mutations cannot switch factories.
         identity = TaskIdentity.model_validate_json(identity.model_dump_json())
         binding = WorkflowBinding.model_validate_json(binding.model_dump_json())
+        self._load_app(identity.game_id)
         entry = self._workflows.get(binding.id)
         if entry is None:
             raise ValueError("Unregistered workflow: " + binding.id)
@@ -67,5 +91,5 @@ class RuntimeRegistry:
 
 
 def default_registry(vision_model=None, *, model_factory=None) -> RuntimeRegistry:
-    from composition import runtime_registry
+    from app_automation.composition import runtime_registry
     return runtime_registry(vision_model, model_factory=model_factory)

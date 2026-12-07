@@ -19,7 +19,7 @@ def main():
     parser.add_argument('--output',type=Path,default=Path('data/development/react-state/recorded-recovery.json'))
     args=parser.parse_args()
     from core.planning import EffectAssessment, PlanProposal, effect_bound_schema
-    from games.browndust2.autonomy import AutonomousRequest, AutonomousSession, AutonomousDecision
+    from app_automation.apps.browndust2.autonomy import AutonomousRequest, AutonomousSession, AutonomousDecision
     from runtime.session import StateResyncRequired
     rows=[json.loads(s) for s in (args.trial_dir/'actions.jsonl').read_text().splitlines()]
     snapshot=next(e for e in rows if e['event']=='autonomous_progress' and e['step']==2)

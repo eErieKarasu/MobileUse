@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Annotated, Literal
+from typing import Annotated, ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -65,6 +65,7 @@ class TargetBounds(StrictModel):
 
 
 class Decision(StrictModel):
+    required_target_actions: ClassVar[frozenset[str]] = frozenset({"tap", "finish"})
     # Nested union keeps the schema root an object for Structured Outputs.
     move: Action
     reason: Annotated[str, Field(min_length=1, max_length=1200)]
@@ -77,8 +78,8 @@ class Decision(StrictModel):
 
     @model_validator(mode="after")
     def require_complete_target(self):
-        if self.move.action in {"tap", "finish"} and self.target_bounds is None:
-            raise ValueError("tap/finish require complete target_bounds")
+        if self.move.action in self.required_target_actions and self.target_bounds is None:
+            raise ValueError(f"{self.move.action} decisions require complete target_bounds")
         return self
 
 

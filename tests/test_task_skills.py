@@ -18,9 +18,9 @@ from tasks.skills import PROJECT_ROOT, prepare_tasks
 @pytest.fixture
 def checkout(tmp_path):
     root = tmp_path / 'moved project'
-    shutil.copytree(PROJECT_ROOT / 'skills/browndust2-mail-reward',
-                    root / 'skills/browndust2-mail-reward',
-                    ignore=shutil.ignore_patterns('__pycache__'))
+    for name in ('browndust2-mail-reward', 'browndust2-start-game'):
+        shutil.copytree(PROJECT_ROOT / 'skills' / name, root / 'skills' / name,
+                        ignore=shutil.ignore_patterns('__pycache__'))
     return root
 
 
@@ -36,7 +36,7 @@ def test_missing_skill_binding_never_falls_back_before_device_use(tmp_path):
     assert not (tmp_path/'never').exists()
 
 
-@pytest.mark.parametrize('task_request', [None, 'mail_reward', '领取邮箱奖励', '领取邮件奖励'])
+@pytest.mark.parametrize('task_request', [None, 'mail_reward', '邮箱物品领取', '领取邮箱奖励', '领取邮件奖励'])
 def test_enabled_request_loads_project_skill(checkout, task_request):
     selected = prepare_tasks(game(), 'browndust2', task_request, checkout)
     assert len(selected) == 1

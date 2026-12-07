@@ -8,6 +8,7 @@ from typing import Literal
 
 from core.schemas import Decision, TargetBounds
 from perception.observation import ObservationError, ObservationProvider, ScreenObservation
+from perception.types import MAX_VISUAL_JITTER_PX, Box
 from tasks.workflow import ActionEffect, WorkflowViolation, validate_target_continuity
 
 
@@ -64,7 +65,7 @@ class Node:
     resource: ResourceStage | None = field(default=None, kw_only=True)
     max_waits: int = field(default=2, kw_only=True)
     overlays: tuple[str, ...] = field(default=('not_observed',), kw_only=True)
-    target_jitter: int = field(default=0, kw_only=True)
+    target_jitter: int = field(default=MAX_VISUAL_JITTER_PX, kw_only=True)
     label: str | None = field(default=None, kw_only=True)
     expected: str | None = field(default=None, kw_only=True)
     recover: bool = field(default=False, kw_only=True)
@@ -120,13 +121,15 @@ class GraphWorkflow:
     def _check_node(self, node):
         if (not re.fullmatch(r'[a-zA-Z0-9_-]{1,80}', node.id) or not 0 < len(node.reason) <= 500 or node.max_waits < 0 or
                 (node.expected is not None and not 0 < len(node.expected) <= 800) or
-                not 0 <= node.target_jitter <= 12 or (node.max_visits is not None and node.max_visits < 1) or
+                not 0 <= node.target_jitter <= MAX_VISUAL_JITTER_PX or (node.max_visits is not None and node.max_visits < 1) or
                 not node.overlays or not set(node.overlays) <= {'present', 'not_observed'}):
             raise ValueError('Invalid workflow node: ' + node.id)
         if node.action not in {'tap', 'swipe', 'back', 'finish', 'stop', 'select', 'call', 'return', 'handoff'}:
             raise ValueError('Unsupported workflow action: ' + node.action)
-        if node.action in {'tap', 'swipe', 'finish'} and not node.target:
-            raise ValueError('Tap, swipe and finish nodes need an observation target')
+        if node.action in {'tap', 'swipe'} and not node.target:
+            raise ValueError('Tap and swipe nodes need an observation target')
+        if node.action == 'finish' and not (node.target or node.scene or node.when):
+            raise ValueError('Finish nodes need an observation target or an explicit scene predicate')
         if (node.action == 'swipe') != (node.swipe is not None):
             raise ValueError('Swipe nodes need explicit swipe geometry')
         if node.action in {'tap', 'swipe', 'back', 'select', 'call'} and not node.next:
@@ -194,6 +197,8 @@ class GraphWorkflow:
                 return False
             return (element.occluded is not True and (node.action not in {'tap', 'swipe'} or element.enabled is not False)
                     and not observation.uncertain_for({node.target}))
+        if node.action == 'finish' and not any(item.region is not None for item in observation.evidence):
+            return False
         return not observation.uncertain_for(set())
 
     def _match(self, ids: tuple[str, ...], observation: ScreenObservation) -> Node | None:
@@ -217,9 +222,9 @@ class GraphWorkflow:
     def action_dispatched(self, node: Node) -> None:
         """Remember application side effects without granting new authority."""
 
-    def _control(self, action: str, reason: str) -> Decision:
+    def _control(self, action: str, reason: str, *, wait_seconds: float = 1.0) -> Decision:
         self.planned_label = ''
-        return Decision(move={'action': action, 'args': {'seconds': 1.0} if action == 'wait' else {}},
+        return Decision(move={'action': action, 'args': {'seconds': wait_seconds} if action == 'wait' else {}},
                         reason=reason, observation=self.observation.classified_scene, target='',
                         target_bounds=None, confidence=0.99, risks=[], completion_evidence='')
 
@@ -307,6 +312,10 @@ class GraphWorkflow:
         self.planned_label = node.target or ''
         element = observation.element(node.target) if node.target else None
         bounds = element.bounds if element is not None else None
+        if node.action == 'finish' and bounds is None:
+            regions = [item.region for item in observation.evidence if item.region is not None]
+            bounds = Box(left=min(r.left for r in regions), top=min(r.top for r in regions),
+                         right=max(r.right for r in regions), bottom=max(r.bottom for r in regions))
         arguments = {}
         if node.action == 'tap':
             arguments = dict(zip(('x', 'y'), bounds.center))
@@ -322,9 +331,18 @@ class GraphWorkflow:
         if decision.move.action == 'wait':
             return
         current = self.current_observation(observation)
-        if (self.node is None or self.observation is None or
-                current.scene_id != self.observation.scene_id or
-                current.overlay_state != self.observation.overlay_state or not self._matches(self.node, current)):
+        before = self.observation
+        if self.node is None or before is None:
+            raise WorkflowViolation('Workflow has no current candidate')
+        if self.node.action == 'finish' and self.node.target is None:
+            # Both frames must satisfy the terminal predicate. A transition between
+            # two eligible scenes needs no control or coordinate continuity.
+            if (before.observer_id != current.observer_id or
+                    (before.frame.width, before.frame.height) != (current.frame.width, current.frame.height)):
+                raise WorkflowViolation('Completion observation provider or geometry changed')
+        elif current.scene_id != before.scene_id or current.overlay_state != before.overlay_state:
+            raise WorkflowViolation('Workflow page changed before dispatch')
+        if not self._matches(self.node, current):
             raise WorkflowViolation('Workflow page changed before dispatch')
         if self.node.target:
             validate_target_continuity(self.observation, current, self.node.target, decision,

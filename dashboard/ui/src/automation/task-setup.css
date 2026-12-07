@@ -1,0 +1,124 @@
+.task-setup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  min-width: 0;
+  padding: var(--card-padding);
+}
+.setup-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.setup-heading .app-badge { width: 44px; height: 44px; flex-shrink: 0; }
+.setup-heading h2 {
+  margin: 0;
+  font-size: var(--font-section);
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.task-checklist { min-width: 0; margin: 0; padding: 0; border: 0; }
+.task-checklist legend {
+  display: flex;
+  width: 100%;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+  padding: 0;
+  font-size: var(--font-section);
+  font-weight: 600;
+}
+.task-selection-count {
+  color: var(--text-secondary);
+  font-size: var(--font-caption);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.task-checklist ol { display: grid; gap: var(--space-2); list-style: none; padding: 0; }
+.task-choice {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 68px;
+  padding-right: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+}
+.task-choice:has(:checked) {
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
+  background: color-mix(in srgb, var(--accent-soft) 44%, var(--surface));
+}
+.task-checklist:enabled .task-choice:hover { border-color: var(--accent); }
+.task-choice:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.task-choice-label {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  min-width: 0;
+  align-self: stretch;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-3);
+  cursor: pointer;
+}
+.task-choice input { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--accent-ink); }
+.task-checklist:disabled .task-choice-label { cursor: default; }
+.task-choice-copy { flex: 1 1 8em; min-width: 0; overflow-wrap: anywhere; }
+.task-choice-copy strong, .task-choice-copy small { display: block; }
+.task-choice-copy strong { color: var(--text); font-size: var(--font-body); font-weight: 600; }
+.task-choice-copy small { margin-top: var(--space-1); color: var(--text-secondary); font-size: var(--font-caption); }
+.task-choice-status {
+  margin-left: auto;
+  color: var(--text-secondary);
+  font-size: var(--font-caption);
+  white-space: nowrap;
+}
+.task-choice-status[data-status="running"] { color: var(--accent-ink); }
+.task-choice-status[data-status="completed"] { color: var(--success-ink); }
+.task-choice-status[data-status="failed"] { color: var(--danger-ink); }
+.task-grip {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--control-height);
+  height: var(--control-height);
+  border-radius: var(--radius-control);
+  color: var(--text-secondary);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.task-grip:hover:enabled, .task-grip:focus-visible { color: var(--accent-ink); background: var(--accent-soft); }
+.task-grip:disabled { color: var(--text-muted); cursor: default; }
+.task-choice[data-dragging] { background: var(--accent-soft); border-color: var(--accent); }
+.task-choice[data-dragging] .task-grip { cursor: grabbing; }
+.task-choice[data-drop]::after {
+  content: "";
+  position: absolute;
+  inset-inline: var(--space-1);
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+  pointer-events: none;
+}
+.task-choice[data-drop="before"]::after { top: -6px; }
+.task-choice[data-drop="after"]::after { bottom: -6px; }
+.setup-action {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: auto;
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+.setup-primary { width: 100%; }
+.launch-error {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--danger-soft);
+  color: var(--danger-ink);
+  font-size: var(--font-caption);
+  overflow-wrap: anywhere;
+}

@@ -6,24 +6,35 @@ import unicodedata
 
 
 def check_navigation(decision, reference, latest, reference_text=None, latest_text=None):
+    if reference.observer_id != latest.observer_id:
+        raise TargetingError('Observation provider changed before input')
     if (reference.frame.width, reference.frame.height) != (latest.frame.width, latest.frame.height):
         raise TargetingError('Screen size or orientation changed before input')
-    if reference.scene_status == latest.scene_status == 'known' and reference.scene_id != latest.scene_id:
-        raise TargetingError('Observed page changed before input')
-    if reference.overlay_state != 'unknown' and latest.overlay_state != 'unknown' and reference.overlay_state != latest.overlay_state:
-        raise TargetingError('Observed overlay changed before input')
+    if reference.scene_status == 'known' and reference.scene_id != latest.classified_scene:
+        raise TargetingError('Observed page changed or could no longer be verified before input')
+    if reference.overlay_state != 'unknown' and reference.overlay_state != latest.overlay_state:
+        raise TargetingError('Observed overlay changed or could no longer be verified before input')
     if decision.move.action != 'tap':
         return
     point = decision.move.args
-    hit = [e for e in reference.elements if e.role in {'button', 'icon'} and
-           e.bounds.left <= point.x < e.bounds.right and e.bounds.top <= point.y < e.bounds.bottom]
-    if len(hit) == 1:
-        old = hit[0]
-        current = next((e for e in latest.elements if e.key == old.key), None)
-        if current is None or current.bounds != old.bounds or current.occluded is True or current.enabled is False or (
-            current.text, current.name) != (old.text, old.name) or not (
-            current.bounds.left <= point.x < current.bounds.right and current.bounds.top <= point.y < current.bounds.bottom):
-            raise TargetingError('Observed control moved, changed or became unavailable')
+
+    def control_at_point(observation):
+        hits = observation.controls_at(point.x, point.y)
+        if len(hits) > 1:
+            raise TargetingError('More than one observed control covers the tap')
+        if observation.uncertain_for({e.key for e in hits}):
+            raise TargetingError('Observed tap target is uncertain')
+        return hits[0] if hits else None
+
+    old, current = control_at_point(reference), control_at_point(latest)
+    if (old is None) != (current is None):
+        raise TargetingError('Observed control at the tap changed before input')
+    if current is not None:
+        if current.occluded is True or current.enabled is False:
+            raise TargetingError('Observed control is covered or disabled')
+        mismatch = old.input_mismatch(current, ((point.x, point.y),))
+        if mismatch:
+            raise TargetingError(mismatch)
     if reference_text is not None and latest_text is not None:
         # Decision.target may be a description ("close the Settings popup").
         # Substrings can name surrounding titles rather than the control itself.

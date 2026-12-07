@@ -8,6 +8,7 @@ import time
 
 from mobile.actions import execute
 from mobile.adb import DeviceError
+from mobile.display import DisplayRotationError
 from mobile.screenshot import ScreenshotError
 from perception.observation import ObservationError
 from runtime.policy import LowConfidence, InvalidGeometry, SafetyViolation
@@ -18,7 +19,7 @@ from runtime.targeting import TargetingError
 from runtime.preconditions import check_navigation, reviewed_text_continuity
 from perception.types import Box
 from tasks.graph import WorkflowHandoff
-from tasks.workflow import WorkflowViolation
+from tasks.workflow import WorkflowScreenChanged, WorkflowViolation
 
 
 def _review_reason(source, decision, observation, text):
@@ -32,6 +33,18 @@ def _review_reason(source, decision, observation, text):
         return 'resource_preconditions'
     application_gate = getattr(source.session.rules, 'review_reason', None)
     return application_gate(decision, observation, text) if application_gate else None
+
+
+def _validate_receipt_navigation(session, decision):
+    """A recovery route cannot claim, settle, or repeat the pending resource input."""
+    operations = {'tap': 'navigation', 'back': 'navigation', 'wait': 'observe', 'stop': 'none'}
+    if (decision.move.action not in operations
+            or getattr(decision, 'operation', None) != operations[decision.move.action]):
+        raise WorkflowViolation('Receipt recovery permits only ordinary navigation, wait or stop')
+    claim = session.rules.claim(decision)
+    if (claim.capability or claim.units or claim.requires_receipt
+            or any(item.amount not in {0, None} for item in claim.resources)):
+        raise WorkflowViolation('Receipt recovery cannot perform a resource operation')
 
 
 def run_goal(engine, *, goal, package, task_id, extra_forbidden, dry_run, launch, skill, observer, workflow=None):
@@ -54,12 +67,51 @@ def run_goal(engine, *, goal, package, task_id, extra_forbidden, dry_run, launch
     status, reason = 'stopped', 'Maximum steps reached'
     should_reobserve = getattr(workflow, 'should_reobserve', None)
     rechecks_used = 0
+    runtime_bound = False
+    rotation_context = None
+    rotation_entered = False
+    rotated_since_observation = False
+    launch_foreground = None
 
-    def capture(suffix=''):
-        nonlocal last_screenshot
+    def checkpoint():
+        hook = getattr(workflow, 'checkpoint', None)
+        if runtime_bound and not dry_run and callable(hook):
+            hook(session)
+
+    def pending_resource_receipt():
+        return session.pending if session and session.pending and session.pending['claim']['requires_receipt'] else None
+
+    def foreground_screenshot(passive_startup):
         engine.remaining()
-        device.assert_foreground(package)
-        screen = device.screenshot()
+        if passive_startup and launch_foreground is not None:
+            launch_foreground.observe(step)
+        else:
+            device.assert_foreground(package)
+        return device.screenshot()
+
+    def capture(suffix='', *, passive_startup=False):
+        nonlocal last_screenshot, rotated_since_observation
+        screen = foreground_screenshot(passive_startup)
+        if (rotation_entered and rotation == 'portrait' and screen.width >= screen.height
+                and not pending_resource_receipt()):
+            previous_size = (screen.width, screen.height)
+            last_screenshot = log.screenshot(step, screen.png, suffix + '_orientation')
+            angle = rotation_state['rotation']
+            log.event('display_rotation_reapply', step=step, rotation=angle, observed_size=previous_size,
+                      screenshot=last_screenshot)
+            device.reapply_display_rotation(angle)
+            for delay in (.25, .5, 1, 1, 1, 1, 1, 1):
+                device.wait(min(delay, engine.remaining()))
+                screen = foreground_screenshot(passive_startup)
+                size = (screen.width, screen.height)
+                if screen.width < screen.height and size == previous_size:
+                    rotated_since_observation = True
+                    log.event('display_portrait_verified', step=step, rotation=angle, observed_size=size)
+                    break
+                previous_size = size
+            else:
+                last_screenshot = log.screenshot(step, screen.png, suffix + '_orientation_timeout')
+                raise DisplayRotationError(f'已请求切换竖屏，但游戏画面仍未稳定为竖屏，最后截图为 {screen.width}×{screen.height}')
         last_screenshot = log.screenshot(step, screen.png, suffix)
         observation = engine._observe(screen, source)
         text = None
@@ -71,30 +123,52 @@ def run_goal(engine, *, goal, package, task_id, extra_forbidden, dry_run, launch
         engine.remaining()
         return screen, observation, text
 
-    def capture_with_rechecks(suffix='', *, reference=None):
+    def capture_with_rechecks(suffix='', *, reference=None, passive_startup=False):
         nonlocal rechecks_used
-        screen, observation, text = capture(suffix)
+        screen, observation, text = capture(suffix, passive_startup=passive_startup)
         if not callable(should_reobserve):
             return screen, observation, text
         reference = reference if reference is not None else observation
         while rechecks_used < 2 and should_reobserve(reference, observation):
             rechecks_used += 1
-            log.event('workflow_observation_recheck', step=step, phase=suffix or 'observe',
-                      attempt=rechecks_used, frame_fingerprint=screen.fingerprint)
-            device.wait(min(.25, engine.remaining()))
-            screen, observation, text = capture(f'{suffix}_retry_{rechecks_used}')
+            retry = dict(step=step, phase=suffix or 'observe', attempt=rechecks_used,
+                         source_screenshot=last_screenshot, frame_fingerprint=screen.fingerprint,
+                         status='failed')
+            try:
+                device.wait(min(.25, engine.remaining()))
+                screen, observation, text = capture(f'{suffix}_retry_{rechecks_used}', passive_startup=passive_startup)
+                retry.update(status='observed', scene=observation.classified_scene,
+                             retry_frame_fingerprint=screen.fingerprint)
+            finally:
+                if last_screenshot != retry['source_screenshot']:
+                    retry['screenshot'] = last_screenshot
+                log.event('workflow_observation_recheck', **retry)
         return screen, observation, text
 
     def reject(message, category='candidate'):
         nonlocal replans, streak, feedback
+        feedback = dict(reason=message, instruction='The candidate was not executed. Observe again, correct the target or wait/stop. Do not replay previous input or merely increase confidence.')
+        log.event('candidate_rejected', step=step, category=category, feedback=feedback)
+        history.append(dict(step=step, not_executed=True, reason=message))
+        if category == 'workflow_screen_changed':
+            # The application positively identified a new screen. The next
+            # round takes a fresh observation within the step and time budgets.
+            return
         replans += 1
         streak += 1
-        feedback = dict(reason=message, instruction='The candidate was not executed. Observe again, correct the target or wait/stop. Do not replay previous input or merely increase confidence.')
-        log.event('candidate_rejected', step=step, feedback=feedback)
         log.event('replan', step=step, category=category, reason=message, count=replans, streak=streak)
-        history.append(dict(step=step, not_executed=True, reason=message))
         if streak > limits.max_replans:
             raise LoopStop('Candidate replan limit reached: ' + message)
+
+    def workflow_target_is_current(current):
+        try:
+            workflow.validate_candidate(current, decision)
+        except WorkflowScreenChanged as exc:
+            if stage or decision.move.action not in {'tap', 'back', 'finish'}:
+                raise
+            reject(str(exc), 'workflow_screen_changed')
+            return False
+        return True
 
     def wait_for_workflow_receipt(observation):
         effect = workflow.wait_for_receipt(observation)
@@ -107,6 +181,7 @@ def run_goal(engine, *, goal, package, task_id, extra_forbidden, dry_run, launch
         if not deferred:
             session.commit_observation(assessment, screen.fingerprint, basis=basis)
             source.recovery.settle(session.journal, screen.width, screen.height)
+            checkpoint()
             if assessment.outcome == 'observed':
                 recovery_without_progress = 0
         if assessment.outcome in {'observed', 'unexpected'}:
@@ -122,6 +197,79 @@ def run_goal(engine, *, goal, package, task_id, extra_forbidden, dry_run, launch
             if not fixed:
                 source.recovery.check(decision, screen.width, screen.height)
 
+    def receipt_navigation(observation, screen):
+        nonlocal executed
+        hook = getattr(workflow, 'receipt_navigation', None)
+        if not local_verification or not callable(hook):
+            return False
+        ledger = session.snapshot()
+        decision = hook(observation)
+        if session.snapshot() != ledger:
+            raise WorkflowViolation('Receipt recovery changed the resource ledger')
+        if decision is None:
+            return False
+        _validate_receipt_navigation(session, decision)
+        engine.policy.validate(decision, screen)
+        log.event('receipt_navigation_decision', step=step, decision=decision.model_dump(),
+                  resource_action_id=session.pending['id'])
+        if decision.move.action == 'stop':
+            raise LoopStop('Receipt recovery stopped: ' + decision.reason)
+        if decision.move.action == 'wait':
+            seconds = decision.move.args.seconds
+            if seconds > engine.remaining():
+                raise LoopStop('Receipt recovery wait would exceed task deadline')
+            log.event('receipt_navigation_wait', step=step, seconds=seconds)
+            device.wait(seconds)
+            return True
+        latest, current, _ = capture('_receipt_navigation_verified')
+        if (latest.width, latest.height) != (screen.width, screen.height):
+            raise WorkflowViolation('Receipt recovery screen size or orientation changed')
+        if time.monotonic() - latest.captured_at > limits.max_observation_age_seconds:
+            raise WorkflowViolation('Receipt recovery observation expired before input')
+        _validate_receipt_navigation(session, decision)
+        engine.policy.validate(decision, latest)
+        required = ('validate_recovery_candidate', 'reserve_recovery_input',
+                    'recovery_dispatched', 'recovery_input_unknown')
+        if any(not callable(getattr(workflow, name, None)) for name in required):
+            raise WorkflowViolation('Receipt recovery lacks required input boundary hooks')
+        try:
+            valid = workflow.validate_recovery_candidate(current, decision)
+        except WorkflowScreenChanged:
+            valid = False
+        if session.snapshot() != ledger:
+            raise WorkflowViolation('Receipt recovery changed the resource ledger')
+        if valid is False:
+            # A transient navigation control can disappear while the game advances on its own.
+            # No input was reserved. Observe again and let the original receipt verifier proceed.
+            log.event('receipt_navigation_wait', step=step, seconds=0, reason='导航目标已变化，重新观察当前画面')
+            return True
+        if dry_run:
+            return 'dry_run'
+        device.assert_foreground(package)
+        workflow.reserve_recovery_input(decision, current)
+        if session.snapshot() != ledger:
+            raise WorkflowViolation('Receipt recovery reservation changed the resource ledger')
+        checkpoint()
+        log.event('receipt_navigation_requested', step=step, action=decision.move.model_dump(),
+                  frame_fingerprint=latest.fingerprint, resource_action_id=session.pending['id'])
+        try:
+            execute(device, decision.move)
+        except (Exception, KeyboardInterrupt) as exc:
+            workflow.recovery_input_unknown(decision, latest.fingerprint)
+            checkpoint()
+            log.event('receipt_navigation_result', step=step, success=False, outcome='unknown',
+                      error_type=type(exc).__name__)
+            raise
+        executed += 1
+        workflow.recovery_dispatched(decision)
+        if session.snapshot() != ledger:
+            raise WorkflowViolation('Receipt recovery dispatch changed the resource ledger')
+        checkpoint()
+        log.event('receipt_navigation_result', step=step, success=True, outcome='runtime_returned',
+                  action=decision.move.model_dump())
+        device.wait(min(limits.settle_seconds, engine.remaining()))
+        return True
+
     log.event('task_start', task_id=task_id, goal=goal, package=package,
               skill=skill.metadata(), dry_run=dry_run, limits=limits.model_dump(),
               planning_mode=planning_mode, **engine.policy.context(), extra_forbidden=extra_forbidden,
@@ -129,14 +277,31 @@ def run_goal(engine, *, goal, package, task_id, extra_forbidden, dry_run, launch
     if session:
         log.event('autonomous_contract', **session.context())
     try:
+        bind = getattr(workflow, 'bind_runtime', None)
+        if callable(bind) and not dry_run:
+            bind(log, session)
+            runtime_bound = True
         device.set_deadline(engine.deadline)
-        if launch and not dry_run:
-            log.event('launch_requested', package=package)
-            device.launch_app(package)
-            device.wait(min(3, engine.remaining()))
+        pending_receipt = pending_resource_receipt()
+        rotation = getattr(workflow, 'preferred_rotation', None)
+        prepare_rotation = getattr(device, 'display_rotation', None)
+        if pending_receipt:
+            log.event('launch_preserved_receipt', step=0, action_id=pending_receipt['id'],
+                      reason='Preserving the current screen for the pending resource receipt')
+        elif rotation is not None and callable(prepare_rotation) and not dry_run:
+            rotation_context = prepare_rotation(rotation)
+            rotation_state = rotation_context.__enter__()
+            rotation_entered = True
+            log.event('display_rotation_prepared', rotation=rotation_state.get('rotation', rotation),
+                      target=rotation, state=rotation_state)
+            device.wait(min(1, engine.remaining()))
+        if launch and not dry_run and not pending_receipt:
+            launch_foreground = engine.launch(package)
         for step in range(1, limits.max_steps + 1):
             rechecks_used = 0
-            screen, observation, text = capture() if session and session.transaction else capture_with_rechecks()
+            screen, observation, text = (capture() if session and session.transaction else
+                                         capture_with_rechecks(passive_startup=True))
+            rotated_since_observation = False
             context = dict(goal=goal, package=package, task_id=task_id, history=list(history),
                 extra_forbidden=extra_forbidden, **engine.policy.context(), step=step,
                 steps_remaining=limits.max_steps-step, _task_skill=skill,
@@ -153,6 +318,13 @@ def run_goal(engine, *, goal, package, task_id, extra_forbidden, dry_run, launch
                     receipt_turn = bool(session and session.pending and
                         session.pending.get('origin') == 'workflow' and session.pending['claim']['requires_receipt'])
                     try:
+                        if receipt_turn:
+                            navigation = receipt_navigation(observation, screen)
+                            if navigation == 'dry_run':
+                                status, reason = 'dry_run', 'Receipt recovery navigation checked; no input executed'
+                                break
+                            if navigation:
+                                continue
                         candidate = (workflow.await_receipt(observation) if receipt_turn else
                                      workflow.propose_local(observation))
                         fixed = True
@@ -168,9 +340,12 @@ def run_goal(engine, *, goal, package, task_id, extra_forbidden, dry_run, launch
                                 wait_for_workflow_receipt(current)
                                 continue
                             effect = source.fixed_effect(workflow, current)
-                            session.commit_workflow_receipt(effect, reviewed.fingerprint)
+                            recovered = bool(getattr(workflow, 'recovering_submission', False))
+                            session.commit_workflow_receipt(effect, reviewed.fingerprint, recovered=recovered)
+                            checkpoint()
                             log.event('effect_observed', step=step, assessment=effect.model_dump(),
-                                      basis='local_workflow_receipt', frame_fingerprint=reviewed.fingerprint)
+                                      basis='local_workflow_recovered_receipt' if recovered else 'local_workflow_receipt',
+                                      frame_fingerprint=reviewed.fingerprint)
                             log.event('autonomous_progress', step=step, **session.context())
                             continue
                         stage = workflow.dispatch_stage(candidate, workflow.observation)
@@ -215,6 +390,10 @@ def run_goal(engine, *, goal, package, task_id, extra_forbidden, dry_run, launch
                           effect_contract=source.context()['effect_contract'])
                 reject(str(exc), 'state')
                 continue
+            # A real candidate ends startup polling. Its review, target and
+            # dispatch captures must reject a foreground change immediately.
+            if decision.move.action != 'wait':
+                launch_foreground = None
             log.event('decision', step=step, decision=decision.model_dump(), screenshot=last_screenshot,
                       proposal_source='workflow' if fixed else 'model')
 
@@ -256,7 +435,7 @@ def run_goal(engine, *, goal, package, task_id, extra_forbidden, dry_run, launch
                     reviewed, review_observation, review_text = capture_with_rechecks('_review', reference=observation)
                 else:
                     reviewed, review_observation, review_text = capture('_review')
-                if (reviewed.width, reviewed.height) != (screen.width, screen.height):
+                if rotated_since_observation or (reviewed.width, reviewed.height) != (screen.width, screen.height):
                     reject('Screen size or orientation changed; observe the new layout')
                     continue
                 current_context, candidate = source.prepare_final_review(context, decision)
@@ -274,8 +453,8 @@ def run_goal(engine, *, goal, package, task_id, extra_forbidden, dry_run, launch
                     }
                 log.event('review_required', step=step, reason=review_reason)
                 try:
-                    if fixed and not receipt_turn:
-                        workflow.validate_candidate(review_observation, decision)
+                    if fixed and not receipt_turn and not workflow_target_is_current(review_observation):
+                        continue
                     if receipt_turn:
                         verified = workflow.effect(review_observation)
                         if not verified or verified.status != 'transition_verified':
@@ -286,6 +465,7 @@ def run_goal(engine, *, goal, package, task_id, extra_forbidden, dry_run, launch
                               screenshot=last_screenshot, reason=review_reason)
                     if session and session.pending and session.pending['claim']['requires_receipt']:
                         progressed = source.accept_effect(candidate, guard, reviewed, dry_run=dry_run)
+                        checkpoint()
                         if progressed:
                             streak = 0
                     if receipt_turn:
@@ -346,13 +526,14 @@ def run_goal(engine, *, goal, package, task_id, extra_forbidden, dry_run, launch
             if stage and stage.phase == 'prepare':
                 latest, latest_observation, latest_text = capture_with_rechecks('_verified', reference=observation)
             else:
-                latest, latest_observation, latest_text = capture('_verified')
-            if (latest.width, latest.height) != (screen.width, screen.height):
+                latest, latest_observation, latest_text = capture('_verified', passive_startup=decision.move.action == 'wait')
+            if rotated_since_observation or (latest.width, latest.height) != (screen.width, screen.height):
                 reject('Screen size or orientation changed before input')
                 continue
             if fixed:
                 try:
-                    workflow.validate_candidate(latest_observation, decision)
+                    if not workflow_target_is_current(latest_observation):
+                        continue
                     if local_verification:
                         engine.policy.validate(decision, latest, stage=stage)
                     if stage:
@@ -431,14 +612,18 @@ def run_goal(engine, *, goal, package, task_id, extra_forbidden, dry_run, launch
                 device.wait(seconds)
                 feedback = None
                 continue
-            if local_verification:
-                reserve = getattr(workflow, 'reserve_input', None)
-                if reserve is not None:
-                    reserve(log, latest_observation)
+            device.assert_foreground(package)
             if session:
                 source.before_dispatch(decision, latest.fingerprint, stage=stage, workflow=workflow if fixed else None)
             else:
                 source.before_dispatch(decision, latest.fingerprint)
+            if local_verification:
+                reserve = getattr(workflow, 'reserve_input', None)
+                if reserve is not None:
+                    reserve(log, latest_observation)
+            # This is the write-ahead boundary. A failed durable write must
+            # prevent execute(), even though the in-memory input is reserved.
+            checkpoint()
             log.event('action_requested', step=step, action=decision.move.model_dump(),
                       autonomous_action=source.action_record(),
                       workflow_node=workflow.node.id if fixed and workflow.node else None,
@@ -449,12 +634,14 @@ def run_goal(engine, *, goal, package, task_id, extra_forbidden, dry_run, launch
                 source.input_unknown()
                 if fixed:
                     workflow.input_unknown(decision, latest.fingerprint)
+                checkpoint()
                 log.event('action_result', step=step, success=False, outcome='unknown', error_type=type(exc).__name__)
                 raise
             executed += 1
             source.dispatched(decision)
             if session and fixed:
                 workflow.action_executed(decision)
+            checkpoint()
             log.event('action_result', step=step, success=True, outcome='runtime_returned', action=decision.move.model_dump())
             history.append(dict(step=step, observation=decision.observation, move=decision.move.model_dump(),
                                 target=decision.target, reason=decision.reason,
@@ -468,6 +655,30 @@ def run_goal(engine, *, goal, package, task_id, extra_forbidden, dry_run, launch
         status, reason = 'stopped', str(exc)
     except Exception as exc:
         status, reason = 'error', 'Unexpected failure: ' + type(exc).__name__
+    finally:
+        try:
+            checkpoint()
+        except Exception as exc:
+            status, reason = 'stopped', 'Final workflow checkpoint failed: ' + type(exc).__name__
+        finally:
+            try:
+                if rotation_entered:
+                    try:
+                        rotation_context.__exit__(None, None, None)
+                        log.event('display_rotation_restored')
+                    except Exception as exc:
+                        restore_reason = (str(exc) if isinstance(exc, DisplayRotationError)
+                                          else 'Display rotation restore failed: ' + type(exc).__name__)
+                        log.event('display_rotation_restore_failed', error_type=type(exc).__name__, reason=restore_reason)
+                        if status in {'stopped', 'interrupted', 'error'}:
+                            reason = f'{reason}. {restore_reason}'
+                        else:
+                            reason = restore_reason
+                        status = 'stopped'
+            finally:
+                close = getattr(workflow, 'close_runtime', None)
+                if callable(close):
+                    close()
     result = dict(task_id=task_id, status=status, reason=reason, steps=step,
         skill=skill.metadata(), executed_actions=executed, api_calls=engine.api_calls, replans=replans,
         elapsed_seconds=round(time.monotonic()-started, 3), last_screenshot=last_screenshot,

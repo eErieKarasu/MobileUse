@@ -11,7 +11,7 @@
 .venv/bin/python main.py replay
 ```
 
-`replay` 在配置、`.env`、ADB 和远端模型初始化之前分派，不读取密钥、不连接设备。当前基准有两个已知的动画帧识别失败，因此退出码为 **1**，同时保留完整报告；这与单元测试失败、真机执行失败是不同的证据。全部样本及序列符合标注返回 0，数据或配置不合法返回 2。
+`replay` 在设备和模型初始化之前运行。全部样本、状态序列与变化检查符合标注时返回 0，出现识别差异时返回 1 并保留逐帧报告，数据或配置不合法时返回 2。
 
 原始游戏截图和报告保存在被 Git 忽略的目录：
 
@@ -30,7 +30,7 @@
 查看绑定仍不接触设备：
 
 ```bash
-.venv/bin/python main.py run browndust2 --task '领取邮箱奖励' --show-skill
+.venv/bin/python main.py run browndust2 --task '邮箱物品领取' --show-skill
 ```
 
 CLI 的 `--local-workflow` 或应用的 `run_tasks(..., local_workflow=True)` 选择固定流程。注册表使用 `workflow.id`、`workflow.perception.id` 和 `workflow.perception.resource` 验证并构造绑定。缺失、不匹配、资源在项目外或缺少可选依赖会报错。模板模式的普通导航和空邮箱完成可用本地证据核验，执行「全部领取」前需要独立审查；模型和凭据在首次需要时加载。语义事实模式的观察和审查仍需模型。
@@ -46,11 +46,11 @@ CLI 的 `--local-workflow` 或应用的 `run_tasks(..., local_workflow=True)` �
 
 `games/browndust2/resources/detectors/mail-ui/` 包含 10 个锚点模板、4 个布局缩略图、配置和来源指纹。识别目标包括普通邮箱标题、选中页签、可用/禁用领取按钮、空邮箱文字和计数、奖励标题和返回提示。当前没有通用 OCR、任意分辨率缩放、餐厅导航或任意奖励列表的可靠泛化；不支持的情况进入 `unknown`。
 
-页面布局与锚点共同支持当前节点识别。输入前重新检查前台、页面和完整目标，识别不确定时停止。领取节点和额外用户禁令触发独立审查。
+默认邮箱观察器 `browndust2-mail-pages-v1` 另行核对动画大厅中的信封和多处菜单、普通邮箱的邮件行，以及奖励栏中的物品卡片。主页信封可以没有红点。对动态大厅入口、「全部领取」和按物品卡片识别的奖励展示，任务会请求独立整屏审查。输入前再核对前台、页面和完整目标。遇到未知页面时停止。
 
 ## 状态与动作效果
 
-`games/browndust2/mail.py` 定义 `GraphWorkflow` 节点并向运行时提供动作提案。`tasks/mail.py` 提供导入兼容。执行和识别的边界见 [架构说明](architecture.md#固定流程与模型恢复)。
+`app_automation/apps/browndust2/mail.py` 定义 `GraphWorkflow` 节点并向运行时提供动作提案。`tasks/mail.py` 提供导入兼容。执行和识别的边界见 [架构说明](architecture.md#固定流程与模型恢复)。
 
 | 当前状态/事件 | 候选行为或结果 |
 | --- | --- |

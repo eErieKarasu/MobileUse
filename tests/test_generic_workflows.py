@@ -1,6 +1,7 @@
 import argparse
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -154,6 +155,33 @@ def test_new_task_ids_require_explicit_skill_and_goal():
     for task in ({"id": "new_task", "goal": "Do something"}, {"id": "new_task", "skill": "some-skill"}):
         with pytest.raises(ValueError, match="bound skill and explicit goal"):
             GameConfig.model_validate({"game": {"name": "test", "package": PACKAGE}, "tasks": [task]})
+
+
+def test_default_registry_loads_only_the_bound_app_and_preserves_custom_registries(app, monkeypatch):
+    from app_automation import composition
+    from tasks.registry import default_registry
+    root, _ = app
+    prepared = prepare_tasks(load_game(root / "games", IDENTITY[0]), IDENTITY[0], "apply_setting", root)
+    selected = []
+
+    def register(runtime):
+        runtime.register_observer("example-ui-snapshots-v1", SnapshotObserver)
+        runtime.register_workflow("example-apply-setting-v1", {IDENTITY}, PreferencesWorkflow)
+
+    def choose(game_id):
+        selected.append(game_id)
+        return SimpleNamespace(register_workflows=register)
+
+    monkeypatch.setattr(composition, "registered_app", choose)
+    registry = default_registry()
+    with pytest.raises(ValueError, match="Unregistered workflow"):
+        prepare_workflow_factories(prepared, root, RuntimeRegistry())
+    assert selected == []
+    for _ in range(2):
+        prepare_workflow_factories(prepared, root, registry)
+    assert selected == [IDENTITY[0]]
+    with pytest.raises(ValueError, match="Duplicate observer"):
+        registry.register_observer("example-ui-snapshots-v1", SnapshotObserver)
 
 
 def test_bounded_observer_receives_task_deadline_and_is_closed_after_guard_rejection(app):

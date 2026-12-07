@@ -18,8 +18,8 @@ def main():
     parser.add_argument('--trial-dir',type=Path,required=True)
     parser.add_argument('--output-dir',type=Path,default=Path('data/development/architecture/recorded-local'))
     args=parser.parse_args()
-    from games.base import load_game
-    from games.browndust2.autonomy import AutonomousRequest, AutonomousDecision, AutonomousGuard
+    from app_automation.config import load_game
+    from app_automation.apps.browndust2.autonomy import AutonomousRequest, AutonomousDecision, AutonomousGuard
     from models.base import Reply
     from perception.screenshot import Screenshot
     from settings import Limits, Settings

@@ -54,17 +54,23 @@ class TextBackend(Protocol):
     def recognize(self, screen: Screenshot, timeout: float) -> TextResult: ...
 
 
+def padded_text_bounds(screen: Screenshot, bounds: Box) -> tuple[int, int, int, int]:
+    """Original-frame pixels used for a local OCR crop (right and bottom exclusive)."""
+    if not bounds.fits(screen.width, screen.height):
+        raise ObservationError("OCR crop is outside screenshot")
+    pad = max(8, round(min(bounds.right - bounds.left, bounds.bottom - bounds.top) * 0.15))
+    return (max(0, bounds.left - pad), max(0, bounds.top - pad),
+            min(screen.width, bounds.right + pad), min(screen.height, bounds.bottom + pad))
+
+
 def recognize_text_region(backend: TextBackend, screen: Screenshot, bounds: Box, timeout: float) -> TextResult:
     """Crop and enlarge, then bind the OCR boxes to the original frame."""
     from perception.observation import CoordinateTransform
 
-    if not bounds.fits(screen.width, screen.height):
-        raise ObservationError("OCR crop is outside screenshot")
     started = time.monotonic()
-    pad = max(8, round(min(bounds.right - bounds.left, bounds.bottom - bounds.top) * 0.15))
-    crop = Box(left=max(0, bounds.left - pad), top=max(0, bounds.top - pad),
-               right=min(screen.width, bounds.right + pad), bottom=min(screen.height, bounds.bottom + pad))
-    image = screen.image().crop((crop.left, crop.top, crop.right, crop.bottom))
+    left, top, right, bottom = padded_text_bounds(screen, bounds)
+    crop = Box(left=left, top=top, right=right, bottom=bottom)
+    image = screen.image().crop((left, top, right, bottom))
     scale = min(3, 1600 / max(image.size))
     image = image.resize((max(1, round(image.width * scale)), max(1, round(image.height * scale))))
     buffer = io.BytesIO()

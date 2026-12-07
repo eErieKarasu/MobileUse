@@ -1,1 +1,1 @@
-"""Local, read-only runtime observability. Never imports device or model clients."""
+"""Local dashboard for launching configured tasks and following their run journals."""

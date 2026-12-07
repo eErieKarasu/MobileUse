@@ -17,6 +17,6 @@ def add_parser(commands, root: Path):
 
 
 def run(args, root: Path):
-    from games.browndust2.cli.semantic import run as run_game_command
+    from app_automation.apps.browndust2.cli.semantic import run as run_game_command
 
     return run_game_command(args, root)

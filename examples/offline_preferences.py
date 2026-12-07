@@ -15,7 +15,7 @@ from PIL import Image, ImageDraw
 from agent.model import Reply
 from agent.schemas import Decision, TargetBounds
 from demo import safe_guard
-from games.base import load_game
+from app_automation.config import load_game
 from perception.observation import Evidence, FrameInfo, ScreenObservation, VisualElement
 from perception.resources import resource_file
 from perception.replay import evaluate

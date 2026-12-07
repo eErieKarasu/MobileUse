@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from urllib.parse import urlsplit
 from typing import Literal
@@ -40,6 +41,11 @@ class DeviceSettings(StrictModel):
     serial: str | None = None
     timeout_seconds: float = Field(default=15, gt=0, le=60)
 
+    def adb_executable(self, project_root: Path) -> str:
+        if os.path.dirname(self.adb_path) and not os.path.isabs(self.adb_path):
+            return str(project_root / self.adb_path)
+        return self.adb_path
+
 
 class Limits(StrictModel):
     max_steps: int = Field(default=50, ge=1, le=500)
@@ -53,6 +59,8 @@ class Limits(StrictModel):
     max_repeated_actions: int = Field(default=3, ge=2, le=20)
     max_no_effect_attempts: int = Field(default=2, ge=1, le=5)
     max_observation_age_seconds: float = Field(default=100, gt=0, le=300)
+    search_focus_review_seconds: float = Field(default=15, gt=0, le=120)
+    search_focus_review_attempts: int = Field(default=2, ge=1, le=5)
     pre_action_change_threshold: float = Field(default=0.015, ge=0, le=0.2)
     max_replans: int = Field(default=3, ge=0, le=5)
 

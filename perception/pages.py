@@ -53,6 +53,8 @@ class PageManifest(Record):
     version: Literal[1] = 1
     width: Annotated[int, Field(gt=0)]
     height: Annotated[int, Field(gt=0)]
+    # Columns outside the game content, measured in layout-thumbnail pixels.
+    layout_left_inset: Annotated[int, Field(ge=0)] = 0
     detector: str
     pages: Annotated[list[PageSpec], Field(min_length=1)]
 
@@ -111,6 +113,8 @@ class PageRecognizer:
                 reference = source.convert("RGB")
             if reference.width > 512 or reference.height > 512:
                 raise ValueError("Layout references must be thumbnails, at most 512 x 512")
+            if self.config.layout_left_inset >= reference.width:
+                raise ValueError("Layout left inset must leave game content visible")
             self.references[page.page] = reference
             digest.update(reference.tobytes())
         self.fingerprint = digest.hexdigest()
@@ -168,12 +172,12 @@ class PageRecognizer:
         self._cache[screen.fingerprint] = result
         return result
 
-    @staticmethod
-    def _layout_difference(screen: Screenshot, reference: Image.Image) -> float:
+    def _layout_difference(self, screen: Screenshot, reference: Image.Image) -> float:
         # This is a separate, conservative page-recognition test. It does not
         # replace or change the original full-resolution freshness thresholds.
         from PIL import ImageChops, ImageStat
         delta = ImageChops.difference(screen.image().resize(reference.size), reference)
-        return max(sum(ImageStat.Stat(delta.crop((x, y, min(x + 16, delta.width),
+        left = self.config.layout_left_inset
+        return max(sum(ImageStat.Stat(delta.crop((max(x, left), y, min(x + 16, delta.width),
                                                  min(y + 16, delta.height)))).mean) / (3 * 255)
-                   for y in range(0, delta.height, 16) for x in range(0, delta.width, 16))
+                   for y in range(0, delta.height, 16) for x in range(0, delta.width, 16) if x + 16 > left)

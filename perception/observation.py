@@ -12,7 +12,7 @@ from typing import Annotated, Literal, Protocol, runtime_checkable
 from pydantic import ConfigDict, Field, model_validator
 
 from perception.screenshot import Screenshot
-from perception.types import Box, Record
+from perception.types import MAX_VISUAL_JITTER_PX, Box, Record
 
 
 class ObservationError(ValueError):
@@ -55,6 +55,38 @@ class VisualElement(ObservationRecord):
     occluded: bool | None = None
     attributes: dict[str, str] = Field(default_factory=dict)
     evidence: Annotated[list[Evidence], Field(min_length=1)]
+
+    def input_mismatch(self, other: VisualElement, points: tuple[tuple[int, int], ...],
+                       *, max_jitter: int = MAX_VISUAL_JITTER_PX) -> str | None:
+        """Explain why the original input no longer applies, preserving its coordinates."""
+        for field in ("key", "role", "name", "text", "enabled", "occluded", "attributes"):
+            if getattr(self, field) != getattr(other, field):
+                return f"Target semantic evidence changed for {self.key}: {field}"
+        if not self.bounds.supports_same_input(other.bounds, points, max_jitter=max_jitter):
+            return f"Target {self.key} cannot retain input {points} within bounds {self.bounds} -> {other.bounds}"
+        if self.bounds == other.bounds:
+            return None
+        # A UI tree reports layout coordinates. Only locally measured pixels
+        # can explain jitter, and the same anchor must be present on both frames.
+        original, latest = self._local_anchors(), other._local_anchors()
+        if not original or original.keys() != latest.keys():
+            return f"Shifted target {self.key} lacks matching local visual evidence"
+        if any(box.iou(latest[key]) < .6 for key, box in original.items()):
+            return f"Local visual evidence moved within target {self.key}"
+        return None
+
+    def _local_anchors(self) -> dict[tuple[str, str, str], Box]:
+        anchors = {}
+        for e in self.evidence:
+            if e.source == "ui_tree":
+                return {}
+            if (e.source in {"ocr", "template", "image"} and e.detail
+                    and e.region is not None and e.region.iou(self.bounds) > 0):
+                key = (e.source, e.producer, e.detail)
+                if key in anchors:
+                    return {}  # Two indistinguishable anchors cannot identify this control.
+                anchors[key] = e.region
+        return anchors
 
 
 UncertainAspect = Literal["identity", "text", "bounds", "enabled", "occluded", "overlay", "other"]
@@ -130,6 +162,10 @@ class ScreenObservation(ObservationRecord):
         if len(matches) != 1:
             raise ObservationError("Missing or ambiguous element: " + key)
         return matches[0]
+
+    def controls_at(self, x: int, y: int) -> list[VisualElement]:
+        return [e for e in self.elements if e.role in {"button", "icon"}
+                and e.bounds.left <= x < e.bounds.right and e.bounds.top <= y < e.bounds.bottom]
 
     @property
     def classified_scene(self) -> str:

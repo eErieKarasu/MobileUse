@@ -266,6 +266,12 @@ def test_price_recovers_in_same_pool_before_independent_review(tmp_path, monkeyp
     retries = [event for event in events if event["event"] == "workflow_observation_recheck"]
     assert [(event["phase"], event["attempt"]) for event in retries] == [("_review", 1), ("_review", 2)]
     assert len({event["frame_fingerprint"] for event in retries}) == 2
+    assert retries[0]["source_screenshot"] == "step_001_review.png"
+    assert retries[0]["screenshot"] == retries[1]["source_screenshot"] == "step_001_review_retry_1.png"
+    for retry in retries:
+        image = Path(result["log_dir"]) / retry["screenshot"]
+        assert retry["status"] == "observed"
+        assert Screenshot.from_png(image.read_bytes()).fingerprint == retry["retry_frame_fingerprint"]
     assert next(event["screenshot"] for event in events if event["event"] == "guard") == "step_001_review_retry_2.png"
 
 

@@ -30,6 +30,7 @@ from core.targeting import TargetLocation, location_to_pixels
 from core.planning import coordinate_bound_schema
 from runtime.targeting import TargetingError
 from runtime.recovery import RecoveryRequired
+from runtime.launch import LaunchForeground
 
 
 class LoopStop(RuntimeError):
@@ -67,6 +68,14 @@ class Agent:
         if remaining <= 0:
             raise LoopStop("Task time limit reached")
         return remaining
+
+    def launch(self, package):
+        self.remaining()
+        self.log.event('launch_requested', package=package)
+        self.device.launch_app(package)
+        foreground = LaunchForeground(self.device, self.log, package, self.deadline)
+        foreground.observe(step=0)
+        return foreground
 
     def _call(self, phase: str, step: int, call: Callable[[float], Reply], schema, screen=None, *, response_schema=None):
         for attempt in range(1, self.limits.api_attempts + 1):
@@ -237,10 +246,7 @@ class Agent:
         try:
             self.device.set_deadline(self.deadline)
             if launch and not dry_run:
-                self.remaining()
-                self.log.event("launch_requested", package=package)
-                self.device.launch_app(package)
-                self.device.wait(min(3, self.remaining()))
+                self.launch(package)
             for step in range(1, self.limits.max_steps + 1):
                 self.remaining()
                 screen = self.device.screenshot()

@@ -8,7 +8,7 @@ BASE_FORBIDDEN = frozenset({'purchase','recharge','premium_stamina','gacha','dis
 
 class SafetyPolicy(GenericSafetyPolicy):
     def __init__(self, min_confidence=0.9, blocked_regions=None, allow_natural_stamina=False, autonomous_request=None):
-        from composition import application_adapter
+        from app_automation.composition import application_adapter
         adapter=application_adapter('browndust2', autonomous_request, allow_natural_stamina=allow_natural_stamina)
         super().__init__(min_confidence, blocked_regions, adapter=adapter)
         self.allow_natural_stamina=allow_natural_stamina

@@ -1,0 +1,178 @@
+[
+  {
+    "template": "title-logo",
+    "source": "logs/y700-acceptance/2026-11-12/151300_local_batch/startup-check.png",
+    "source_sha256": "f82702ca6ace2e397639b711c9a00bb11e79e52fe81f09b3590a5bcf3b6c8153",
+    "crop": [
+      600,
+      245,
+      1300,
+      465
+    ]
+  },
+  {
+    "template": "login-move",
+    "source": "logs/y700-acceptance/2026-11-12/151300_local_batch/home-ready.png",
+    "source_sha256": "b3e3728bfc36f37457f78e79497c97e7d81ffae374b8720da073ec7d84398867",
+    "crop": [
+      660,
+      835,
+      1310,
+      1220
+    ]
+  },
+  {
+    "template": "login-casino",
+    "source": "logs/y700-acceptance/2026-11-12/151300_local_batch/home-second.png",
+    "source_sha256": "48b867c213e3257f260816e2aefc8b4d46f5f21f51a264492fadf58aad46b148",
+    "crop": [
+      650,
+      950,
+      1300,
+      1230
+    ]
+  },
+  {
+    "template": "login-bonus",
+    "source": "logs/y700-acceptance/2026-11-12/151300_local_batch/home-third.png",
+    "source_sha256": "ba2023bdb6b7c3b446cb5c8b1b49012eaa977a9abc17e47d60cf0fe7acaeabee",
+    "crop": [
+      370,
+      970,
+      690,
+      1270
+    ]
+  },
+  {
+    "template": "login-close",
+    "source": "logs/y700-acceptance/2026-11-12/151300_local_batch/home-second.png",
+    "source_sha256": "48b867c213e3257f260816e2aefc8b4d46f5f21f51a264492fadf58aad46b148",
+    "crop": [
+      1477,
+      518,
+      1541,
+      579
+    ]
+  },
+  {
+    "template": "bonus-close",
+    "source": "logs/y700-acceptance/2026-11-12/151300_local_batch/home-third.png",
+    "source_sha256": "ba2023bdb6b7c3b446cb5c8b1b49012eaa977a9abc17e47d60cf0fe7acaeabee",
+    "crop": [
+      1477,
+      518,
+      1541,
+      579
+    ]
+  },
+  {
+    "template": "notice-close",
+    "source": "logs/y700-acceptance/2026-11-12/151300_local_batch/home-fourth.png",
+    "source_sha256": "a63830cc76f84cd1b45da3c581cf36ae77f6292560e1e6173536877f2af6399d",
+    "crop": [
+      1436,
+      710,
+      1485,
+      755
+    ]
+  },
+  {
+    "template": "notice-header",
+    "source": "logs/y700-acceptance/2026-11-12/151300_local_batch/home-fourth.png",
+    "source_sha256": "a63830cc76f84cd1b45da3c581cf36ae77f6292560e1e6173536877f2af6399d",
+    "crop": [
+      875,
+      626,
+      1028,
+      709
+    ]
+  },
+  {
+    "template": "world-home",
+    "source": "logs/y700-acceptance/2026-11-12/151300_local_batch/ready-check.png",
+    "source_sha256": "9b0cdc5571b0db382c68e036248eb7afbe65a17393c79b063ee9d36a56e05c21",
+    "crop": [
+      895,
+      2808,
+      1007,
+      2899
+    ]
+  },
+  {
+    "template": "world-dpad",
+    "source": "logs/y700-acceptance/2026-11-12/151300_local_batch/ready-check.png",
+    "source_sha256": "9b0cdc5571b0db382c68e036248eb7afbe65a17393c79b063ee9d36a56e05c21",
+    "crop": [
+      114,
+      2182,
+      461,
+      2527
+    ]
+  },
+  {
+    "template": "loading-logo",
+    "source": "logs/y700-acceptance/2026-11-12/151300_local_batch/after-start.png",
+    "source_sha256": "e7d4ce4fdcb1dcf9707add67cc69d8ad2ece12858ca095fcd9eca14b9403b6b9",
+    "crop": [
+      600,
+      1340,
+      1290,
+      1660
+    ]
+  },
+  {
+    "template": "world-arena-dpad",
+    "source": "logs/y700-acceptance/2026-11-12/151300_local_batch/ready-check.png",
+    "source_sha256": "9b0cdc5571b0db382c68e036248eb7afbe65a17393c79b063ee9d36a56e05c21",
+    "crop": [
+      114,
+      2182,
+      461,
+      2527
+    ],
+    "image": "world-dpad.png",
+    "calibration": {
+      "run": "logs/2026-11-13/browndust2/161558_autonomous_request_3022c999",
+      "frames": "step_010 through step_032, including verified frames",
+      "minimum_rgb_similarity": 0.82521,
+      "threshold": 0.8,
+      "required_companions": [
+        "exact world-home template",
+        "bright season OCR in upper-left HUD",
+        "bright ranking OCR below season",
+        "bright stamina OCR in upper-right HUD",
+        "no confirmation text"
+      ]
+    }
+  },
+  {
+    "template": "splash-neowiz",
+    "source": "logs/2026-11-19/browndust2/090907_autonomous_request_f91e957d/step_001_verified.png",
+    "source_sha256": "212ace3eec583925371a6fc73efc5d6cdc55c91ee32a08d13f6b2d69988a1973",
+    "crop": [
+      550,
+      1444,
+      1354,
+      1596
+    ]
+  },
+  {
+    "template": "splash-gamfsn",
+    "source": "logs/2026-11-19/browndust2/090907_autonomous_request_f91e957d/step_002.png",
+    "source_sha256": "e6fd93b87be4cf9d25fa5d9f313fbf598150b310cfdf6e5288a6782e18ace015",
+    "crop": [
+      616,
+      1452,
+      1286,
+      1588
+    ]
+  },
+  {
+    "template": "christmas-preorder-reference",
+    "source": "logs/2026-11-28/browndust2/142358_start_game_9f4f2bec/step_015.png",
+    "source_sha256": "f02a8a45ce9b30b96f78fc3c467989b25da3fdfdd8f7319e9e0582bde94c66e1",
+    "crop": [324, 402, 1580, 2390],
+    "resize": [80, 126],
+    "resampling": "BOX"
+  }
+]

@@ -1,0 +1,11 @@
+{
+  "phase": "discard",
+  "hand": ["1m","2m","3m","5m","6m","7m","4s","4s","4s","5s","5s","6s","7s","8s"],
+  "seats": [
+    {"missing":"p","won":false,"river":["1p","4p"],"melds":[],"revealed":[]},
+    {"missing":"m","won":false,"river":["8m","3m"],"melds":[],"revealed":[]},
+    {"missing":"s","won":false,"river":["8s","3s"],"melds":[],"revealed":[]},
+    {"missing":"p","won":false,"river":["1p","6p"],"melds":[],"revealed":[]}
+  ],
+  "remaining":47,"offers":["hu","pass"],"incoming_seat":null,"drawn":"8s"
+}

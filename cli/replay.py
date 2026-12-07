@@ -13,7 +13,7 @@ def add_parser(commands, root: Path):
 
 
 def run(args, root: Path, registry=None) -> int:
-    from games.base import load_game
+    from app_automation.config import load_game
     from tasks.skills import prepare_tasks, prepare_workflow_factories
     from perception.replay import evaluate, save_report
     prepared = prepare_tasks(load_game(root / "games", args.game), args.game, args.task, root)

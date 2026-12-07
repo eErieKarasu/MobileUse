@@ -8,6 +8,9 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from perception.screenshot import Screenshot
 
 
+MAX_VISUAL_JITTER_PX = 12
+
+
 class Record(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True, allow_inf_nan=False)
 
@@ -38,6 +41,25 @@ class Box(Record):
         area = (self.right - self.left) * (self.bottom - self.top)
         other_area = (other.right - other.left) * (other.bottom - other.top)
         return intersection / (area + other_area - intersection)
+
+    def supports_same_input(self, other: Box, points: tuple[tuple[int, int], ...] = (),
+                            *, max_jitter: int = MAX_VISUAL_JITTER_PX) -> bool:
+        """Bound visual measurement error and keep the original input inside both boxes."""
+        dx = max(abs(self.left - other.left), abs(self.right - other.right))
+        dy = max(abs(self.top - other.top), abs(self.bottom - other.bottom))
+        width = min(self.right - self.left, other.right - other.left)
+        height = min(self.bottom - self.top, other.bottom - other.top)
+        # Use at most 1/12 of either dimension, capped in original pixels. IoU
+        # also bounds combined translation and resizing in both dimensions.
+        if dx > min(max_jitter, width // 12) or dy > min(max_jitter, height // 12):
+            return False
+        if (dx or dy) and self.iou(other) < .85:
+            return False
+        # Exclusive right/bottom. On a drifting axis, retain a margin as wide
+        # as the measured error even on the less favorable of the two frames.
+        return all(max(self.left, other.left) + dx <= x < min(self.right, other.right) - dx
+                   and max(self.top, other.top) + dy <= y < min(self.bottom, other.bottom) - dy
+                   for x, y in points)
 
 
 class Detection(Record):
