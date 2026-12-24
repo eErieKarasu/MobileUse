@@ -91,7 +91,7 @@ def test_hidden_keyboard_search_from_dashboard(tmp_path, monkeypatch, case, expe
     def after_step(step):
         nonlocal current
         if (case == "connection changed before submit" and step["status"] == "executing"
-                and step.get("observation") == "点击搜索按钮"):
+                and step.get("operation") == "点击搜索按钮"):
             current = replacement
 
     guard.review.side_effect = review

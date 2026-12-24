@@ -4,10 +4,11 @@ from unittest.mock import Mock
 
 import pytest
 
+from phone_search_plan import search_plan, search_turn, skill_review
 from phone_agent.control import ChatControl, ChatHalted
 from phone_agent.loop import PhoneChat
 from phone_agent.verification import GOAL_REVIEW
-from settings import Settings
+from core.settings import Settings
 from tasks.runner import run_tasks
 from test_phone_app_open import APP, AppDevice
 from test_phone_chat_runtime import guard_verdict, make_decision, run
@@ -32,8 +33,9 @@ class SearchPhone(AppDevice, SearchDevice):
         super().type_ascii(value)
 
 
-def execute(device, goal, model, steps):
-    return run(device, model, PhoneChat(goal, [], ChatControl(), pytest.fail, text_input=device.paste,
+def execute(device, goal, model, steps, *, query=QUERY):
+    turn = search_turn(device, model, model, query=query, app_name=APP if APP in goal else None)
+    return run(device, turn, PhoneChat(goal, [], ChatControl(), pytest.fail, text_input=device.paste,
                                         on_step=steps.append))
 
 
@@ -116,7 +118,8 @@ def test_one_subscription_covers_entry_focus_delayed_paste_and_result_page_witho
     device.screenshot = Mock(side_effect=AssertionError("Native state was available"))
     chat = PhoneChat(f"搜索“{QUERY}”", [], ChatControl(), pytest.fail, on_step=lambda step: None,
                      prepare_search_replacement=lambda _: lambda query: send("paste"))
-    result, = run_tasks(device, planner, planner, Settings(), phone_chat=chat)
+    turn = search_turn(device, planner, planner, query=QUERY)
+    result, = run_tasks(device, turn, turn, Settings(), phone_chat=chat)
     assert result["status"] == "completed" and not active
     assert operations == ["open", "focus", "paste", "submit"]
     assert waits == [operation for operation in operations for _ in range(3)]
@@ -160,6 +163,7 @@ def test_submit_receipt_and_suggestions_cannot_complete_or_replay_a_search():
     with pytest.raises(ChatHalted, match="联想词"):
         execute(device, f"搜索“{QUERY}”", model, steps)
     assert device.calls == ["ime"] and steps[-1]["status"] == "unverified"
+    assert steps[-1]["search_input"] == "existing"
     model.decide.assert_not_called()
     assert model.review.call_count == 2
 
@@ -182,7 +186,7 @@ def test_visual_search_entry_hands_a_focused_editor_back_to_the_batch():
 
     device.tap = open_editor
     model.decide.return_value = make_decision("tap", "点击搜索入口", {"x": 500, "y": 500})
-    model.review.side_effect = [guard_verdict(False, "搜索入口可见。"), goal_review(reason="结果列表可见。")]
+    model.review.side_effect = [goal_review(reason="结果列表可见。")]
     assert execute(device, f"搜索“{QUERY}”", model, steps)["status"] == "completed"
     assert device.calls == ["visual tap", "text", "ime"]
     model.decide.assert_called_once()
@@ -205,7 +209,7 @@ def test_foreground_changes_after_entry_stop_before_another_plan_or_input():
     assert device.calls == ["entry"] and not device.held
     assert steps[-1]["action"] == "search" and steps[-1]["status"] == "unverified"
     model.decide.assert_called_once()
-    model.review.assert_called_once()
+    model.review.assert_not_called()
 
 
 @pytest.mark.parametrize("foreground", [None, "other.app"])
@@ -221,7 +225,7 @@ def test_entry_candidate_requires_its_bound_app_even_on_replanning(foreground, p
 
     chat = PhoneChat(f"打开{APP}，搜索{QUERY}", [], ChatControl(), pytest.fail, on_step=on_step)
     with pytest.raises(ChatHalted, match="未确认搜索入口属于目标应用"):
-        run(device, model, chat, max_replans=0)
+        run(device, search_turn(device, model, model, query=QUERY, app_name=APP), chat, max_replans=0)
     assert not device.calls and not device.held
     assert steps[-1]["action"] == "tap" and steps[-1]["status"] == "skipped"
     model.review.assert_not_called()
@@ -247,11 +251,11 @@ def test_search_locator_bounds_rounds_without_progress(proposals):
     model.review.return_value = guard_verdict(False, "页面仍在加载。")
     chat = PhoneChat(f"打开{APP}，搜索“{QUERY}”", [], ChatControl(), pytest.fail, on_step=steps.append)
     with pytest.raises(ChatHalted, match="搜索入口.*停止重试"):
-        run(device, model, chat, max_replans=2)
+        run(device, search_turn(device, model, model, query=QUERY, app_name=APP), chat, max_replans=2)
 
     assert stages == ["locate_search_entry"] * 3
     assert not device.calls and not device.held
-    assert model.review.call_count == proposals.count("wait")
+    model.review.assert_not_called()
     final = {step["number"]: step["status"] for step in steps}
     assert final.pop(1) == "verified"
     assert list(final.values()) == ["executed" if proposal == "wait" else "skipped" for proposal in proposals]
@@ -275,7 +279,7 @@ def test_search_locator_can_launch_after_the_foreground_really_changes():
     model.review.side_effect = [guard_verdict(False, "允许打开指定应用。"), goal_review(reason="结果页已显示。")]
     chat = PhoneChat(f"打开{APP}，搜索“{QUERY}”", [], ChatControl(), pytest.fail,
                      text_input=device.paste, on_step=on_step)
-    assert run(device, model, chat, max_replans=1)["status"] == "completed"
+    assert run(device, search_turn(device, model, model, query=QUERY, app_name=APP), chat, max_replans=1)["status"] == "completed"
     assert device.calls == [("launch", PKG), "text", "ime"] and not device.held
     assert model.decide.call_count == model.review.call_count == 2
     assert steps[-1]["action"] == "search" and steps[-1]["status"] == "verified"
@@ -285,22 +289,22 @@ def test_planner_can_delegate_search_then_answer_the_rest_of_the_goal():
     device, model, steps = SearchPhone(), Mock(), []
     goal = f"请在这里查找“{QUERY}”，告诉我第一个结果的标题"
     model.decide.side_effect = [
-        make_decision("search", "搜索原词", {"app_name": None, "query": QUERY}),
+        search_plan(QUERY, on_success="continue"),
         make_decision("finish", "标题为周末穿搭。", goal_check=dict(
             candidate_answer="标题为周末穿搭。", success_criteria="原词的结果列表首项标题为周末穿搭。")),
     ]
-    model.review.side_effect = [guard_verdict(False, "已授权在本应用搜索。"),
-                                goal_review(reason="已见首项标题。")]
-    result = execute(device, goal, model, steps)
+    model.review_text.return_value = skill_review()
+    model.review.side_effect = [goal_review(reason="已见结果列表。"), goal_review(reason="已见首项标题。")]
+    result = run(device, model, PhoneChat(goal, [], ChatControl(), pytest.fail, text_input=device.paste, on_step=steps.append))
     assert result == {"status": "completed", "reason": "标题为周末穿搭。"}
     assert device.calls == ["text", "ime"] and model.decide.call_count == 2
-    assert [s["action"] for s in steps if s["status"] == "verified"] == ["finish"]
+    assert [s["action"] for s in steps if s["status"] == "verified"] == ["search", "finish"]
 
 
 def test_visual_planner_cannot_invent_a_query_from_the_screen():
     device, model, steps = SearchPhone(), Mock(), []
-    model.decide.side_effect = [make_decision("search", "搜索屏幕上的词", {"app_name": None, "query": QUERY}),
+    model.decide.side_effect = [search_plan(QUERY),
                                 make_decision("stop", "已停止。")]
-    assert execute(device, "查看当前页面", model, steps)["status"] == "stopped"
+    assert run(device, model, PhoneChat("查看当前页面", [], ChatControl(), pytest.fail, on_step=steps.append))["status"] == "stopped"
     assert not device.calls
     model.review.assert_not_called()

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from demo import make_screen
+from cli.demo import make_screen
 from perception.semantic_eval import SemanticDataset, load_dataset
 
 
@@ -40,7 +40,7 @@ def test_dataset_rejects_leakage_tampering_and_external_paths(tmp_path, fault):
 
 
 def test_fixture_cli_never_loads_credentials_constructs_adb_or_claims_model_accuracy(tmp_path, monkeypatch):
-    import main
+    from cli import main
     import dotenv
     path = dataset(tmp_path)
     def forbidden(*args, **kwargs): raise AssertionError("Forbidden external setup")
@@ -54,7 +54,8 @@ def test_fixture_cli_never_loads_credentials_constructs_adb_or_claims_model_accu
 
 
 def test_local_evidence_cli_keeps_offline_boundary(tmp_path,monkeypatch):
-    import main,dotenv
+    from cli import main
+    import dotenv
     from perception.text import MacVisionTextBackend,TextResult
     from perception.observation import FrameInfo
     from perception.grounding import ReferenceLocator
@@ -79,7 +80,7 @@ def test_local_evidence_cli_keeps_offline_boundary(tmp_path,monkeypatch):
 
 
 def test_live_selection_fails_before_credentials_and_requests(tmp_path, monkeypatch):
-    import main
+    from cli import main
     import dotenv
     path = dataset(tmp_path)
     def forbidden(*args, **kwargs): raise AssertionError("Credential loading not expected")
@@ -89,7 +90,7 @@ def test_live_selection_fails_before_credentials_and_requests(tmp_path, monkeypa
 
 
 def test_explicit_timeout_override_rejects_unbounded_requests_before_credentials(tmp_path, monkeypatch):
-    import main
+    from cli import main
     import dotenv
     path = dataset(tmp_path)
     def forbidden(*args, **kwargs): raise AssertionError("Credential loading not expected")
@@ -101,13 +102,16 @@ def test_explicit_timeout_override_rejects_unbounded_requests_before_credentials
 def test_semantic_runtime_binding_is_lazy_and_exactly_game_bound(monkeypatch):
     from tasks.registry import default_registry
     from tasks.workflow import TaskIdentity, ObserverBinding, WorkflowBinding
-    from settings import ModelSettings
-    from games.base import load_game
+    from core.settings import ModelSettings
+    from app_automation.config import load_game
     from tasks.skills import prepare_tasks, prepare_workflow_factories
-    from agent.model import RemoteVisionModel
+    from models.remote import RemoteVisionModel
     root = Path(__file__).resolve().parents[1]
-    game = load_game(root / "games", "browndust2")
-    game.tasks[0].skill = "browndust2-mail-facts"
+    game = load_game(root / "apps", "browndust2")
+    game.tasks[0].workflow = WorkflowBinding(
+        id="browndust2-mail-facts-v1",
+        perception=ObserverBinding(id="vision-facts-v1", parameters={"max_calls": 12, "max_seconds": 180.0, "request_seconds": 45.0}),
+    )
     def forbidden(*args, **kwargs): raise AssertionError("Client must be lazy")
     monkeypatch.setattr(RemoteVisionModel, "__init__", forbidden)
     prepared = prepare_tasks(game, "browndust2", "mail_reward", root)

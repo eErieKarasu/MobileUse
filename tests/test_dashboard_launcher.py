@@ -9,9 +9,9 @@ from uuid import uuid4
 
 import pytest
 
-import main
-from dashboard import launcher
-from dashboard.launcher import LaunchError, LaunchManager
+from cli import main
+from app_automation import launcher
+from app_automation.launcher import LaunchError, LaunchManager
 from runtime.runlog import LAUNCH_ID_ENV, RunLog
 
 

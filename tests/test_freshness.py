@@ -3,9 +3,9 @@ import io
 import pytest
 from PIL import Image, ImageDraw
 
-from demo import DemoRuntime, make_decision, safe_guard
-from mobile.screenshot import Screenshot
-from settings import Limits
+from cli.demo import DemoRuntime, make_decision, safe_guard
+from perception.screenshot import Screenshot
+from core.settings import Limits
 from test_loop import ScriptModel, run
 
 

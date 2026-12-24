@@ -5,12 +5,12 @@ from pathlib import Path
 import httpx
 import pytest
 
-import main
-from agent.model import RemoteVisionModel
-from agent.prompt import GUARD_PROMPT, SYSTEM_PROMPT
-from demo import DemoRuntime, make_decision, safe_guard
-from games.base import load_game
-from settings import ModelSettings, Settings
+from cli import main
+from models.remote import RemoteVisionModel
+from models.prompts import GUARD_PROMPT, SYSTEM_PROMPT
+from cli.demo import DemoRuntime, make_decision, safe_guard
+from app_automation.config import load_game
+from core.settings import ModelSettings, Settings
 from tasks.runner import run_tasks
 from tasks.skills import PROJECT_ROOT, prepare_tasks
 
@@ -18,20 +18,20 @@ from tasks.skills import PROJECT_ROOT, prepare_tasks
 @pytest.fixture
 def checkout(tmp_path):
     root = tmp_path / 'moved project'
-    for name in ('browndust2-mail-reward', 'browndust2-start-game'):
-        shutil.copytree(PROJECT_ROOT / 'skills' / name, root / 'skills' / name,
-                        ignore=shutil.ignore_patterns('__pycache__'))
+    shutil.copytree(PROJECT_ROOT / 'apps/browndust2', root / 'apps/browndust2',
+                    ignore=shutil.ignore_patterns('__pycache__'))
     return root
 
 
 def game():
-    return load_game(PROJECT_ROOT / 'games', 'browndust2')
+    return load_game(PROJECT_ROOT / 'apps', 'browndust2')
 
 
 def test_missing_skill_binding_never_falls_back_before_device_use(tmp_path):
     config = game()
-    config.tasks[0].skill = None
-    with pytest.raises(ValueError, match='bound runtime skill'):
+    config.tasks[0].prompt = None
+    config.tasks[0].workflow = None
+    with pytest.raises(ValueError, match='bound prompt or local workflow'):
         run_tasks(object(), object(), object(), Settings(), config, 'browndust2', tmp_path/'never')
     assert not (tmp_path/'never').exists()
 
@@ -42,7 +42,7 @@ def test_enabled_request_loads_project_skill(checkout, task_request):
     assert len(selected) == 1
     task, skill = selected[0]
     assert task.id == 'mail_reward'
-    assert skill.name == 'browndust2-mail-reward'
+    assert skill.name == 'browndust2:mail_reward'
     assert (checkout / skill.source).is_file()
     assert skill.instructions
 
@@ -52,18 +52,16 @@ def test_unknown_request_is_not_treated_as_claim_permission(checkout):
         prepare_tasks(game(), 'browndust2', '不要领取邮箱奖励', checkout)
 
 
-@pytest.mark.parametrize('fault', ['missing', 'wrong-game', 'wrong-package', 'outside'])
+@pytest.mark.parametrize('fault', ['missing', 'wrong-game', 'outside'])
 def test_invalid_binding_stops_before_device_or_model_use(checkout, fault, tmp_path):
     config = game()
     game_id = 'browndust2'
     if fault == 'missing':
-        (checkout / 'skills/browndust2-mail-reward/SKILL.md').unlink()
+        (checkout / 'apps/browndust2/prompts/mail_reward.md').unlink()
     elif fault == 'wrong-game':
         game_id = 'another_game'
-    elif fault == 'wrong-package':
-        config.game.package = 'com.other.game'
     else:
-        config.tasks[0].skill = '../../outside'
+        config.tasks[0].prompt = '../../outside.md'
     # Bare objects have no device/model methods: any attempted use would fail this test.
     with pytest.raises(ValueError):
         run_tasks(object(), object(), object(), Settings(), config, game_id,
@@ -137,5 +135,5 @@ def test_cli_shows_skill_without_settings_device_or_api(tmp_path, monkeypatch, c
     assert main.main(['--config', str(tmp_path / 'missing.yaml'), 'run', 'browndust2',
                       '--task', '领取邮箱奖励', '--show-skill']) == 0
     result = json.loads(capsys.readouterr().out)
-    assert result[0]['skill']['name'] == 'browndust2-mail-reward'
+    assert result[0]['skill']['name'] == 'browndust2:mail_reward'
     assert result[0]['instructions']

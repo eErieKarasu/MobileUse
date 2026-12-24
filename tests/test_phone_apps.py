@@ -56,6 +56,39 @@ def test_new_device_catalog_entry_resolves_without_app_registration():
     assert device.resolve_launchable_app("Star Map") is None
 
 
+def test_catalog_uses_unique_normalized_name_or_close_prefix_after_exact_matches():
+    device = MobileRuntime(CatalogTransport(
+        "org.book/.Main\norg.notes/.Main\norg.star/.Main\norg.starpro/.Main",
+        " - 阅读空间２    org.book\n - Quick-Notes   org.notes\n - 星图    org.star\n - 星图2    org.starpro"))
+    assert device.resolve_launchable_app("阅读空间") == "org.book"
+    assert device.resolve_launchable_app("Quick Notes") == "org.notes"
+    assert device.resolve_launchable_app("QUICKNOT") == "org.notes"
+    assert device.resolve_launchable_app("星图") == "org.star"
+    for query in ("阅读", "图2", "Quick", "org.boo", "空间"):
+        assert device.resolve_launchable_app(query) is None
+
+
+def test_catalog_lists_possible_versions_without_guessing():
+    device = MobileRuntime(CatalogTransport(
+        "org.first/.Main\norg.second/.Main", " - 星图2    org.first\n - 星图3    org.second"))
+    with pytest.raises(AmbiguousApp) as error:
+        device.resolve_launchable_app("星图")
+    assert error.value.candidates == ("星图2（org.first）", "星图3（org.second）")
+
+
+def test_compact_search_reads_the_launcher_catalog_only_once_per_turn():
+    transport = CatalogTransport("org.book/.Main", " - 阅读空间    org.book")
+    device = MobileRuntime(transport)
+    device.set_deadline(100)
+    assert device.resolve_launchable_app("阅读空间搜索自然") is None
+    assert device.resolve_launchable_app("阅读空间") == "org.book"
+    assert transport.commands == [QUERY] and transport.list_queries == 1
+    device.set_deadline(200)
+    transport.listing = b""
+    assert device.resolve_launchable_app("阅读空间") is None
+    assert transport.list_queries == 2
+
+
 @pytest.mark.parametrize("stage", ["components", "labels"])
 def test_catalog_capability_failure_can_fall_back_only_while_connected(stage):
     transport = CatalogTransport("example.notes/.Main")

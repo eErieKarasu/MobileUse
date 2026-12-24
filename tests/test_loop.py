@@ -3,14 +3,14 @@ import time
 
 import pytest
 
-from agent.loop import Agent
-from agent.model import ModelError, Reply
-from agent.runlog import RunLog
-from demo import DemoModel, DemoRuntime, make_decision, make_screen, safe_guard
+from runtime.engine import Agent
+from models.base import ModelError, Reply
+from runtime.runlog import RunLog
+from cli.demo import DemoModel, DemoRuntime, make_decision, make_screen, safe_guard
 from mobile.adb import DeviceError
-from mobile.screenshot import ScreenshotError
-from safety.policy import SafetyPolicy
-from settings import Limits
+from perception.screenshot import ScreenshotError
+from runtime.policy import SafetyPolicy
+from core.settings import Limits
 
 
 class ScriptModel:

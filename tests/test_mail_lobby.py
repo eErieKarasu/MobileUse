@@ -3,7 +3,7 @@ import io
 import pytest
 from PIL import Image, ImageDraw, ImageEnhance
 
-from games.base import load_game
+from app_automation.config import load_game
 from perception.screenshot import Screenshot
 from tasks.skills import PROJECT_ROOT, prepare_tasks, prepare_workflows
 from tasks.workflow import WorkflowViolation
@@ -15,7 +15,7 @@ FIXTURES = PROJECT_ROOT / "tests/fixtures/browndust2-mail"
 @pytest.fixture
 def mail():
     pytest.importorskip("cv2")
-    game = load_game(PROJECT_ROOT / "games", "browndust2")
+    game = load_game(PROJECT_ROOT / "apps", "browndust2")
     (workflow,) = prepare_workflows(prepare_tasks(game, "browndust2", "mail_reward"), PROJECT_ROOT)
     return workflow
 

@@ -8,15 +8,15 @@ from PIL import Image, ImageDraw
 import pytest
 
 from core.planning import EffectAssessment, PlanProposal, Subgoal
-from games.base import load_game
-from games.browndust2.autonomy import ActionCost, AutonomousDecision, AutonomousGuard, AutonomousRequest
-from games.browndust2.gacha_perception import GachaObserver
+from app_automation.config import load_game
+from app_automation.apps.browndust2.autonomy import ActionCost, AutonomousDecision, AutonomousGuard, AutonomousRequest
+from app_automation.apps.browndust2.gacha_perception import GachaObserver
 from models.base import Reply
 from perception.observation import FrameInfo
 from perception.screenshot import Screenshot
 from perception.text import TextResult, TextSpan
 from perception.types import Box
-from settings import Limits, Settings, TargetingSettings
+from core.settings import Limits, Settings, TargetingSettings
 from tasks.runner import run_tasks
 
 
@@ -208,12 +208,12 @@ class FixtureModel:
 
 def run_fixture(tmp_path, monkeypatch, ui, *, goal=GOAL, allowed=True, max_draws=1, max_steps=15,
                 targeting_ocr=False):
-    monkeypatch.setattr("games.browndust2.gacha.RapidOcrTextBackend", lambda: ui)
-    shutil.copytree(ROOT / "skills/browndust2-autonomous", tmp_path / "skills/browndust2-autonomous")
+    monkeypatch.setattr("app_automation.apps.browndust2.gacha.RapidOcrTextBackend", lambda: ui)
+    shutil.copytree(ROOT / "apps/browndust2/prompts", tmp_path / "apps/browndust2/prompts")
     model = FixtureModel(ui)
     targeting = TargetingSettings(ocr_worker="unused-swift-worker" if targeting_ocr else None)
     result = run_tasks(ui, model, model, Settings(limits=Limits(settle_seconds=0, max_steps=max_steps), targeting=targeting),
-        load_game(ROOT / "games", "browndust2"), "browndust2", tmp_path / "logs", project_root=tmp_path,
+        load_game(ROOT / "apps", "browndust2"), "browndust2", tmp_path / "logs", project_root=tmp_path,
         autonomous_request=AutonomousRequest(goal=goal, allow_free_gacha=allowed, max_free_draws=max_draws),
         local_workflow=True)[0]
     return result, model

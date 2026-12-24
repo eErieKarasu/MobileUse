@@ -11,10 +11,11 @@ import pytest
 from PIL import Image, ImageDraw
 
 from core.planning import coordinate_bound_schema
-from dashboard.chat import ChatManager
+from phone_agent.conversation import ChatManager
 from mobile.adb import ADB
 from mobile.device import MobileRuntime
-from phone_agent import loop, service
+from phone_agent import grounding, service
+from phone_search_plan import search_turn
 from phone_agent.control import ChatControl
 from models.base import ModelError, Reply
 from phone_agent.decisions import PHONE_MODEL, SEARCH_ENTRY_MODEL
@@ -196,14 +197,15 @@ def start_replay(tmp_path, monkeypatch, *, opens_app=None, mode="complete", goal
 
 def start_dashboard(tmp_path, monkeypatch, device, planner, guard, advance, rounds, *, goal=GOAL,
                     after_target=None, after_step=None, prepare_search_replacement=None, read_search_text=None,
-                    read_search_completions=None):
+                    read_search_completions=None, query=QUERY):
     worker_returned = Future()
     config = tmp_path / "config.yaml"
     config.write_text(f"model:\n  name: planner\nguard_model:\n  name: guard\nlimits:\n  settle_seconds: 0\n  max_steps: {rounds}\n")
     monkeypatch.setattr(ChatControl, "wait", advance)
     monkeypatch.setattr(service, "ADB", lambda *_: SimpleNamespace(connect=lambda: device.adb.serial))
     monkeypatch.setattr(service, "MobileRuntime", lambda _: device)
-    monkeypatch.setattr(service, "RemoteVisionModel", lambda config: {"planner": planner, "guard": guard}[config.name])
+    turn = search_turn(device, planner, guard, query=query, app_name="小红书" if "小红书" in goal else None)
+    monkeypatch.setattr(service, "RemoteVisionModel", lambda config: turn)
     reader = SimpleNamespace(read=read_search_text or (lambda *args, **kwargs: None),
                              has_completions=read_search_completions)
     monkeypatch.setattr(service, "SearchTextReader", lambda *args, **kwargs: reader)
@@ -255,13 +257,13 @@ def test_dashboard_visual_search_completes_after_keyboard_arrives(tmp_path, monk
     execution = await_status(replay.chat, "completed")["execution"]
     tap, = [step for step in execution["steps"] if step["action"] == "tap"]
     assert tap["effect"] == "matched"
-    assert tap["evidence"] == ("设备已接收入口点击。原图 101×151 像素，点击点 (50, 75)，定位框从 (5, 59) 到 (95, 91)。"
-                                "已在目标应用的搜索框中核对完整关键词。")
+    assert tap["receipt"] == "设备已接收入口点击。原图 101×151 像素，点击点 (50, 75)，定位框从 (5, 59) 到 (95, 91)。"
+    assert tap["evidence"] == "已进入目标应用的搜索编辑页。"
     assert replay.device.calls == ["entry", "text", "submit"] and not replay.device.held
-    assert len(replay.device.entry_frames) == 2
+    assert len(replay.device.entry_frames) == 1
     assert replay.device.resolutions == (["小红书"] if goal == GOAL else [])
     replay.planner.decide.assert_called_once()
-    assert replay.calls == ["entry", "keyboard pending", "placeholder", "readback", "results"]
+    assert replay.calls == ["keyboard pending", "placeholder", "readback", "results"]
     entry, paste, submit = replay.bound_steps
     assert all(row["status"] == "executing" for row in [entry, paste, submit])
     assert "搜索框" in entry["expected"] and "原词" in paste["expected"] and "结果" in submit["expected"]
@@ -273,6 +275,18 @@ def test_dashboard_visual_search_completes_after_keyboard_arrives(tmp_path, monk
     assert [row["status"] for row in steps if row["action"] == "tap"] == ["executed"]
     assert steps[-1]["action"] == "search" and steps[-1]["status"] == "verified"
     assert QUERY not in repr(steps) and "null" not in repr(steps)
+    start, end = steps[-1]["query_span"]
+    assert goal[start:end] == QUERY
+    assert "search_input" not in paste and submit["search_input"] == "typed"
+    assert submit["operation"] == "点击搜索按钮" and submit.get("observation") != submit["operation"]
+    assert not steps[-1].get("observation") and steps[-1]["result_source"] == "visual"
+    assert execution["elapsed_ms"] >= execution["phases"][-1]["at_ms"]
+    assert {"input", "submit", "result"} <= {phase["slot"] for phase in execution["phases"]}
+    assert tap["preview"]["point"] == [50 / 101, 75 / 151]
+    assert replay.chat.preview(tap["preview"]["key"]) == replay.device.entry_frames[-1].png
+    assert steps[-1]["receipt_previews"]["1"]["point"] is not None
+    assert steps[-1]["preview"]["point"] is None
+    assert replay.chat.preview(steps[-1]["preview"]["key"]).startswith(b"\x89PNG")
     assert [s["number"] for s in steps] == list(range(1, 1 + len(steps)))
 
 
@@ -281,6 +295,9 @@ def test_partial_readback_stops_search_without_retyping_or_submitting(tmp_path, 
     replay.finished.result(timeout=5)
     steps = await_status(replay.chat, "stopped")["execution"]["steps"]
     assert steps[-1]["action"] == "search" and steps[-1]["status"] == "unverified"
+    assert "search_input" not in steps[-1] and "preview" not in steps[-1]
+    tap = next(step for step in steps if step["action"] == "tap")
+    assert tap["effect"] == "matched" and "搜索编辑页" in tap["evidence"] and "关键词" not in tap["evidence"]
     assert replay.device.calls == ["entry", "text"] and not replay.device.held
     assert "readback" in replay.calls and "results" not in replay.calls
     replay.planner.decide.assert_called_once()
@@ -338,20 +355,20 @@ def test_discovery_feed_editor_report_before_and_after_opening_search(
         assert guard.review.call_args.args[2]["_model_binding"] is GOAL_REVIEW
     else:
         assert "输入框类型不适用于普通搜索" in result["reason"]
-        assert step["status"] == "unverified" and guard.review.call_count == int(visual_entry)
+        assert step["status"] == "unverified" and guard.review.call_count == 0
 
 
-@pytest.mark.parametrize(("fault", "plan_count", "review_count", "status"), [
-    ("invalid plan", 2, 1, "completed"), ("temporary request failure", 2, 1, "completed"),
-    ("invalid review", 2, 2, "completed"), ("persistent invalid plan", 4, 0, "stopped"),
-    ("request rejected", 1, 0, "stopped"),
+@pytest.mark.parametrize(("fault", "plan_count", "status"), [
+    ("invalid plan", 2, "completed"), ("temporary request failure", 2, "completed"),
+    ("persistent invalid plan", 4, "stopped"),
+    ("request rejected", 1, "stopped"),
 ])
-def test_compact_search_on_landscape_discovery_feed(tmp_path, monkeypatch, fault, plan_count, review_count, status):
+def test_compact_search_on_landscape_discovery_feed(tmp_path, monkeypatch, fault, plan_count, status):
     goal = "打开小红书搜索海边正常穿搭"
     bounds = DISCOVERY_BAR
     device, planner, guard = VisualEntry(), Mock(), Mock()
     device.foreground = "example.launcher"
-    plans, reviews = [], []
+    plans = []
     invalid = Reply('{"private-provider-field":true}', 0, {})
 
     def plan(screen, context, timeout):
@@ -370,11 +387,6 @@ def test_compact_search_on_landscape_discovery_feed(tmp_path, monkeypatch, fault
 
     def review(screen, candidate, context, timeout):
         binding = context["_model_binding"]
-        if binding is PHONE_MODEL:
-            assert context["action_purpose"] == "search_entry" and context["_reference_screen"] is plans[-1]
-            assert candidate.target_bounds.model_dump() == bounds and screen is not plans[-1]
-            reviews.append(screen)
-            return invalid if fault == "invalid review" and len(reviews) == 1 else guard_verdict(False, "入口可见。")
         if binding in (SEARCH_FOCUS_REVIEW, SEARCH_FORM_REVIEW):
             check_form_phase(context)
             return form_review(device)
@@ -396,10 +408,9 @@ def test_compact_search_on_landscape_discovery_feed(tmp_path, monkeypatch, fault
     assert result["status"] == status
     steps = await_status(replay.chat, status)["execution"]["steps"]
     assert len({s.fingerprint for s in plans}) == len(plans) == plan_count
-    assert len(reviews) == review_count
     assert device.calls == [("launch", PKG)] + ([] if status == "stopped" else ["entry", "text", "submit"])
     assert steps[0]["status"] == "verified" and not device.held
-    phase = "复核搜索入口" if fault == "invalid review" else "定位搜索入口"
+    phase = "定位搜索入口"
     cause = "请求失败" if "request" in fault else "回复格式无效"
     assert phase in steps[1]["evidence"] and cause in steps[1]["evidence"]
     if status == "stopped":
@@ -431,9 +442,9 @@ def test_dashboard_navigation_precedes_search_activation(tmp_path, monkeypatch):
     replay.finished.result(timeout=5)
     steps = await_status(replay.chat, "completed")["execution"]["steps"]
     assert replay.device.calls == ["dismiss", "entry", "text", "submit"]
-    assert replay.calls == ["dismiss", "entry", "keyboard pending", "placeholder", "readback", "results"]
+    assert replay.calls == ["dismiss", "keyboard pending", "placeholder", "readback", "results"]
     assert replay.planner.decide.call_count == 2
-    assert replay.device.overlay_frames == 3 and len(replay.device.entry_frames) == 2
+    assert replay.device.overlay_frames == 3 and len(replay.device.entry_frames) == 1
     dismissal, entry, paste, submit = replay.bound_steps
     assert "活动提示" in dismissal["expected"] and "搜索框" in entry["expected"]
     assert dismissal["number"] < entry["number"] < paste["number"] == submit["number"]
@@ -464,140 +475,83 @@ def test_unresolved_search_app_can_use_readonly_visual_evidence_or_stop(action):
     model.decide.assert_called_once()
 
 
-@pytest.mark.parametrize("condition", ["cancel", "foreground switch", "window switch", "late expiry",
-                                        "covered entry", "target moved", "page changed"])
-def test_dashboard_fences_the_reviewed_entry_before_dispatch(tmp_path, monkeypatch, condition):
+@pytest.mark.parametrize("condition", ["foreground switch", "window switch", "late expiry"])
+def test_dashboard_fences_the_entry_before_dispatch(tmp_path, monkeypatch, condition):
     device = VisualEntry()
-    entered, release = Event(), Event()
     planner, guard = Mock(), Mock()
-    planner.decide.side_effect = [entry_plan(tap_purpose="search_entry")]
     elapsed = 0
     window = b"search-window"
-    if condition in {"window switch", "late expiry"}:
-        def foreground_window(package):
-            nonlocal elapsed
-            assert package == PKG
-            if condition == "late expiry" and guard.review.called:
-                # Android replies slowly after the model has approved a fresh frame.
-                elapsed = 101
-            return window
-        device.foreground_window = foreground_window
-        monkeypatch.setattr(loop, "monotonic", lambda: monotonic() + elapsed)
 
-    def show_target():
-        nonlocal window
-        if condition == "window switch":
-            assert guard.review.called and not device.calls
-            window = b"dialog-in-same-package"
-
-    def review(screen, candidate, context, timeout):
-        assert context["action_purpose"] == "search_entry"
-        assert context["_reference_screen"] is device.entry_frames[0] and screen is device.entry_frames[1]
-        assert device.held and not device.calls
-        if condition == "cancel":
-            entered.set()
-            assert release.wait(5)
-        elif condition == "foreground switch":
+    def decide(screen, context, timeout):
+        nonlocal elapsed, window
+        if condition == "foreground switch":
             device.foreground = "other.app"
-        elif condition == "covered entry":
-            return guard_verdict(False, "搜索入口已被浮层覆盖。", target_safe=False, allow=False)
-        elif condition == "target moved":
-            return guard_verdict(False, "入口已改变位置。", allow=False, target_unchanged=False)
-        elif condition == "page changed":
-            return guard_verdict(False, "页面已切换。", same_page=False)
-        return guard_verdict(False, "当前搜索入口无遮挡。")
+        elif condition == "window switch":
+            window = b"dialog-in-same-package"
+        elif condition == "late expiry":
+            elapsed = 101
+        return entry_plan(tap_purpose="search_entry")
 
-    guard.review.side_effect = review
-    replay = start_dashboard(tmp_path, monkeypatch, device, planner, guard, lambda control, _: control.check(), 2, after_target=show_target)
-    if condition == "cancel":
-        try:
-            assert entered.wait(5)
-            assert replay.chat.stop(dict(turn_id=replay.turn))["status"] == "stopped"
-            assert not device.held
-        finally:
-            release.set()
+    device.foreground_window = lambda package: window
+    monkeypatch.setattr(grounding, "monotonic", lambda: monotonic() + elapsed)
+    planner.decide.side_effect = decide
+    guard.review.side_effect = lambda *args: pytest.fail("搜索入口派发前门禁不应调用复核模型")
+    replay = start_dashboard(tmp_path, monkeypatch, device, planner, guard, lambda control, _: control.check(), 2)
     result = replay.finished.result(timeout=5)
     execution = await_status(replay.chat, result["status"])["execution"]
     last = execution["steps"][-1]
-    assert len(device.entry_frames) == 2 and not replay.bound_steps
+    assert len(device.entry_frames) == 1 and not replay.bound_steps
     assert not device.calls and not device.held
     assert last["action"] == "tap" and not last.get("receipts")
-    if condition == "cancel":
-        assert last["status"] == "interrupted"
-    elif condition == "foreground switch":
-        assert last["status"] in {"skipped", "unverified"} and "前台" in last["evidence"]
-    elif condition in {"window switch", "late expiry"}:
-        assert last["status"] == "skipped"
-        assert ("窗口" if condition == "window switch" else "有效时间") in last["evidence"]
-    elif condition == "covered entry":
-        assert last["status"] == "blocked"
+    assert last["status"] == "skipped"
+    if condition == "late expiry":
+        assert "有效时间" in last["evidence"]
     else:
-        assert last["status"] == "skipped" and "独立审查" in last["evidence"]
+        assert "窗口" in last["evidence"]
     planner.decide.assert_called_once()
-    guard.review.assert_called_once()
+    guard.review.assert_not_called()
 
 
-@pytest.mark.parametrize("control", ["stable", "rotating suggestion", "replaced", "oversized", "overlapping"])
-def test_dashboard_reviews_and_dispatches_the_same_entry_point(tmp_path, monkeypatch, control):
+@pytest.mark.parametrize("control", ["stable", "oversized", "overlapping"])
+def test_dashboard_dispatches_snapped_or_visual_entry_point(tmp_path, monkeypatch, control):
     device = VisualEntry()
     planner, guard = Mock(), Mock()
     point = (10, 63)  # The visual planner's point is close to the edge of the pill.
     center = (49, 75)
-    snapped = control in {"stable", "rotating suggestion", "replaced"}
-    expected = center if snapped else point
+    expected = center if control == "stable" else point
     planner.decide.side_effect = [make_decision("tap", "打开顶部搜索栏。", {"x": 100, "y": 420},
                                                 target_bounds=ENTRY_BOUNDS, tap_purpose="search_entry")]
-    control_id = "top_pill"
-    label = "如何分享照片"
 
     def current_tree():
         box = "[0,0][101,151]" if control == "oversized" else "[9,61][90,89]"
-        nodes = [button(label, resource_id=control_id, bounds=box)]
+        nodes = [button("如何分享照片", resource_id="top_pill", bounds=box)]
         if control == "overlapping":
             nodes.append(button("附近", resource_id="other", bounds=box))
         nodes.append(button("分享", bounds="[96,5][101,30]"))
         return tree(*nodes)
 
-    def review(screen, candidate, request, timeout):
-        assert request["action_purpose"] == "search_entry"
-        assert (candidate.move.args.x, candidate.move.args.y) == expected
-        return guard_verdict(False, "当前搜索入口无遮挡。")
-
-    def show_target():
-        nonlocal control_id, label
-        if control == "replaced":
-            control_id = "replacement"
-        elif control == "rotating suggestion":
-            label = "今日推荐"
-
-    guard.review.side_effect = review
+    guard.review.side_effect = lambda *args: pytest.fail("搜索入口派发不应调用复核模型")
     device.tap = Mock(wraps=device.tap)
     device.read_ui_tree = current_tree
-    replay = start_dashboard(tmp_path, monkeypatch, device, planner, guard, lambda c, _: c.check(), 2,
-                             after_target=show_target)
+    replay = start_dashboard(tmp_path, monkeypatch, device, planner, guard, lambda c, _: c.check(), 2)
     result = replay.finished.result(timeout=5)
     steps = await_status(replay.chat, result["status"])["execution"]["steps"]
     tap, = [step for step in steps if step["action"] == "tap"]
-    guard.review.assert_called_once()
-    assert len(device.entry_frames) == 2
-    if control in {"rotating suggestion", "replaced"}:
-        device.tap.assert_not_called()
-        assert tap["status"] == "skipped" and "搜索入口控件已改变" in tap["evidence"]
-    else:
-        device.tap.assert_called_once_with(*expected)
-        assert tap["status"] == "executed" and f"点击点 {expected}" in tap["evidence"]
+    guard.review.assert_not_called()
+    assert len(device.entry_frames) == 1
+    device.tap.assert_called_once_with(*expected)
+    assert tap["status"] == "executed" and f"点击点 {expected}" in tap.get("receipt", tap["evidence"])
     log, = (tmp_path / "logs" / "phone-search").glob("*.jsonl")
     rows = [json.loads(line) for line in log.read_text().splitlines()]
     entry, = [r for r in rows if r["stage"] == "SEARCH_ENTRY"]
     assert entry["reported_point"] == [100, 420] and entry["candidate_point"] == list(point)
-    assert entry["dispatch_point"] == (list(expected) if device.tap.called else None)
+    assert entry["dispatch_point"] == list(expected)
     frame_dir = (log.parent / entry["frame_manifest"]).parent
     assert (frame_dir / "screen.png").read_bytes() == device.entry_frames[0].png
-    assert (frame_dir / "review.png").read_bytes() == device.entry_frames[1].png
 
 
 @pytest.mark.parametrize("conflict", ["action at visual point", "checkable", "action label on button",
-                                      "conflict appears after review", "action at snapped center"])
+                                      "action at snapped center"])
 def test_dashboard_blocks_native_action_under_search_entry_point(tmp_path, monkeypatch, conflict):
     device, planner, guard = VisualEntry(), Mock(), Mock()
     planner.decide.return_value = make_decision("tap", "打开顶部搜索栏。", {"x": 100, "y": 420},
@@ -808,7 +762,7 @@ def test_dispatched_entry_can_focus_a_distinct_native_search_field_once(tmp_path
         return goal_review()
 
     def after_step(step):
-        if step["status"] == "executing" and step.get("observation") == "聚焦搜索框":
+        if step["status"] == "executing" and step.get("operation") == "聚焦搜索框":
             device.validate_focus = True
 
     guard.review.side_effect = review
@@ -982,6 +936,8 @@ def test_dashboard_type_null_after_entry_requires_a_new_editing_surface(tmp_path
             assert device.calls == ["entry", "focus"] and step["receipts"] == ["聚焦搜索框"]
         elif case == "focus review denied":
             assert device.calls == ["entry", "focus", "review", "review"] and step["receipts"] == ["聚焦搜索框"]
+        elif case == "home had editor":
+            assert device.calls == [] and not step.get("receipts")
         else:
             assert device.calls == ["entry"] and not step.get("receipts")
     planner.decide.assert_called_once()
@@ -990,7 +946,7 @@ def test_dashboard_type_null_after_entry_requires_a_new_editing_surface(tmp_path
 
 @pytest.mark.parametrize("condition", [
     "opens on second tap", "stays on feed", "changed window", "replaced control", "left app", "different retry target",
-    "same toolbar on new page", "only one page landmark", "changed while relocating", "changed before repeat dispatch",
+    "same toolbar on new page", "only one page landmark", "changed while relocating",
     "dynamic feed before first tap", "covered after first tap",
 ])
 def test_dashboard_entry_tap_must_open_an_editor_or_relocate_once(tmp_path, monkeypatch, condition):
@@ -1091,19 +1047,18 @@ def test_dashboard_entry_tap_must_open_an_editor_or_relocate_once(tmp_path, monk
     if condition == "different retry target":
         assert len(plans) >= 2
     elif condition == "changed while relocating":
-        assert (len(plans), len(reviews)) == (2, 1)
-    elif condition == "changed before repeat dispatch":
-        assert len(plans) == len(reviews) == 2
+        assert len(plans) == 2
     else:
-        assert len(plans) == len(reviews) == attempts
-    assert len({id(screen) for screen in plans + reviews}) == len(plans) + len(reviews)
+        assert len(plans) == attempts
+    assert not reviews
+    assert len({id(screen) for screen in plans}) == len(plans)
     if condition == "covered after first tap":
         assert "尚未确认进入搜索编辑页" in result["reason"]
     if attempts == 2:
         rows = await_status(replay.chat, result["status"])["execution"]["steps"]
         taps = [row for row in rows if row["action"] == "tap"]
         assert [row.get("effect") for row in taps] == ["mismatch", "matched" if success else "mismatch"]
-        assert all("点击点" in row["evidence"] for row in taps)
+        assert all("点击点" in row["receipt"] for row in taps)
     assert not device.held
 
 
@@ -1311,7 +1266,7 @@ def test_stop_preserves_inflight_input_receipt_after_receiver_revalidation(tmp_p
     assert device.calls == ["text"] and not device.held
     step = await_status(replay.chat, "stopped")["execution"]["steps"][-1]
     assert step.get("receipts") == ["输入搜索词"] and step["status"] == "executed"
-    assert [(s["status"], s["observation"]) for s in replay.bound_steps] == [("executing", "输入搜索词")]
+    assert [(s["status"], s["operation"]) for s in replay.bound_steps] == [("executing", "输入搜索词")]
     planner.decide.assert_not_called()
     guard.review.assert_called_once()
 
@@ -1336,7 +1291,7 @@ def test_multiline_contents_change_after_the_input_step_begins(tmp_path, monkeyp
 
     def change_when_executing(step):
         nonlocal showing_hint
-        if step["status"] == "executing" and step.get("observation") == "输入搜索词" and not dispatch_began.is_set():
+        if step["status"] == "executing" and step.get("operation") == "输入搜索词" and not dispatch_began.is_set():
             dispatch_began.set()
             showing_hint = False if case == "existing text" else None
             if case == "receiver changed":

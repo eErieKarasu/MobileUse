@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 import time
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+ROOT_DIR = Path(__file__).resolve().parents[1]; sys.path[:0] = [str(ROOT_DIR / "src"), str(ROOT_DIR)]
 from perception.pages import PageRecognizer
 from perception.semantic_eval import load_dataset
 from perception.template_observer import TemplatePageObserver
@@ -16,7 +16,7 @@ from perception.template_observer import TemplatePageObserver
 def compare(dataset_path: Path, semantic_report: Path | None = None) -> dict:
     root = Path(__file__).resolve().parents[1]
     dataset, screens = load_dataset(dataset_path)
-    observer = TemplatePageObserver(PageRecognizer(root / "games/browndust2/resources/detectors/mail-ui/pages.yaml"))
+    observer = TemplatePageObserver(PageRecognizer(root / "apps/browndust2/resources/detectors/mail-ui/pages.yaml"))
     aliases = {"mail_entry": "open_mail", "claim_all": "claim_all", "dismiss_reward": "dismiss_reward",
                "empty_evidence": "empty_evidence"}
     rows = []

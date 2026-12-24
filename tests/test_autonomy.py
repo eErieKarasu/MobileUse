@@ -4,14 +4,15 @@ from pathlib import Path
 import pytest
 import yaml
 
-from agent.model import Reply
+from app_automation.apps.browndust2.autonomy import (AutonomousRequest,AutonomousDecision,AutonomousGuard,AutonomousSession,
+                            AutonomousViolation,EffectAssessment)
+from app_automation.composition import application_adapter
+from app_automation.config import load_game
+from core.settings import Settings,Limits
 from examples.autonomous_ui import (SyntheticUI,ScriptedPlanningModel,ScriptedIndependentGuard,
                                     cost,no_effect)
-from games.base import load_game
-from safety.policy import SafetyPolicy,SafetyViolation
-from settings import Settings,Limits
-from games.browndust2.autonomy import (AutonomousRequest,AutonomousDecision,AutonomousGuard,AutonomousSession,
-                            AutonomousViolation,EffectAssessment)
+from models.base import Reply
+from runtime.policy import SafetyPolicy,SafetyViolation
 from tasks.runner import run_tasks
 from tasks.skills import prepare_tasks,PROJECT_ROOT
 
@@ -22,7 +23,7 @@ def run(tmp_path,scenario='success',*,size=(720,1000),allow=True,model_factory=N
     guard=(guard_factory or ScriptedIndependentGuard)(ui)
     request=AutonomousRequest(goal=ui.goal,allow_free_gacha=allow and scenario!='other_goal')
     result=run_tasks(ui,model,guard,Settings(limits=Limits(settle_seconds=0,retry_delay_seconds=0)),
-        load_game(PROJECT_ROOT/'games','browndust2'),'browndust2',tmp_path,
+        load_game(PROJECT_ROOT/'apps','browndust2'),'browndust2',tmp_path,
         autonomous_request=request,**kwargs)[0]
     return result,ui,model,guard
 
@@ -33,7 +34,7 @@ def test_generic_runner_contract_across_uncompiled_tasks_and_layouts(tmp_path,sc
     result,ui,model,guard=run(tmp_path,scenario,size=size)
     expected='completed' if scenario in {'success','already_done','recovery','other_goal'} else 'stopped'
     assert result['status']==expected
-    assert result['skill']['name']=='browndust2-autonomous'
+    assert result['skill']['name']=='browndust2:autonomous_request'
     assert result['skill']['binding']['task_id']=='autonomous_request'
     assert 'workflow' not in result and model.calls and guard.calls
     assert all(c['_task_skill'].mode=='autonomous' for c in model.contexts)
@@ -121,16 +122,15 @@ def test_planner_cannot_verify_its_own_action_effect(tmp_path):
 
 def test_goal_routes_explicitly_and_missing_binding_never_falls_back(tmp_path):
     import shutil
-    from games.base import GameConfig
     root=tmp_path/'project'
-    shutil.copytree(PROJECT_ROOT/'skills/browndust2-autonomous',root/'skills/browndust2-autonomous')
-    game=load_game(PROJECT_ROOT/'games','browndust2')
+    shutil.copytree(PROJECT_ROOT/'apps/browndust2/prompts',root/'apps/browndust2/prompts')
+    game=load_game(PROJECT_ROOT/'apps','browndust2')
     request=AutonomousRequest(goal='一个从未配置过的新任务')
     selected=prepare_tasks(game,'browndust2',project_root=root,autonomous_request=request)
     assert selected[0][0].goal==request.goal and selected[0][1].mode=='autonomous'
     with pytest.raises(ValueError,match='exactly one'):
         prepare_tasks(game,'browndust2',request.goal,PROJECT_ROOT)
-    (root/'skills/browndust2-autonomous/SKILL.md').unlink()
+    (root/'apps/browndust2/prompts/autonomous.md').unlink()
     with pytest.raises(ValueError,match='Missing'):
         run_tasks(object(),object(),object(),Settings(),game,'browndust2',tmp_path/'never',
                   project_root=root,autonomous_request=request)
@@ -138,7 +138,7 @@ def test_goal_routes_explicitly_and_missing_binding_never_falls_back(tmp_path):
 
 
 def test_autonomous_entry_does_not_require_a_legacy_mail_task():
-    game=load_game(PROJECT_ROOT/'games','browndust2').model_copy(update={'tasks':[]})
+    game=load_game(PROJECT_ROOT/'apps','browndust2').model_copy(update={'tasks':[]})
     request=AutonomousRequest(goal='发现并完成一个新的免费任务')
     selected=prepare_tasks(game,'browndust2',autonomous_request=request)
     assert len(selected)==1 and selected[0][0].id=='autonomous_request'
@@ -146,7 +146,7 @@ def test_autonomous_entry_does_not_require_a_legacy_mail_task():
 
 
 def test_cli_skill_inspection_does_not_touch_credentials_or_device(monkeypatch,capsys):
-    import main
+    from cli import main
     def forbidden(*args,**kwargs):raise AssertionError('No external initialization')
     for name in ['load_settings','load_dotenv','ADB','RemoteVisionModel']:monkeypatch.setattr(main,name,forbidden)
     assert main.main(['run','browndust2','--goal','帮我完成每日免费抽卡','--allow-free-gacha','--show-skill'])==0
@@ -156,8 +156,8 @@ def test_cli_skill_inspection_does_not_touch_credentials_or_device(monkeypatch,c
 
 
 def first_turn(operation='free_gacha'):
-    from demo import make_decision
-    from games.browndust2.autonomy import PlanProposal,Subgoal
+    from cli.demo import make_decision
+    from app_automation.apps.browndust2.autonomy import PlanProposal,Subgoal
     return AutonomousDecision(**make_decision().model_dump(),operation=operation,cost=cost(operation),
         plan=PlanProposal(subgoals=[Subgoal(id='act',goal='Perform the task',expected_evidence='Result visible')],
                           active_subgoal='act',revision_reason='Initial plan'),
@@ -165,7 +165,7 @@ def first_turn(operation='free_gacha'):
 
 
 def guard_for(turn,**changes):
-    from demo import safe_guard
+    from cli.demo import safe_guard
     return AutonomousGuard(**{**safe_guard(resource='free' if turn.operation in {'free_reward','free_gacha'} else 'none').model_dump(),**changes},
         within_goal=True,operation=turn.operation,cost=turn.cost,previous_effect=turn.previous_effect,coverage=None,remaining_free_draws=None)
 
@@ -190,24 +190,24 @@ def test_resource_count_disagreement_cannot_undercharge_host_quota():
 
 @pytest.mark.parametrize('field,value',[('premium_currency',1),('tickets',1),('money_minor',1),('tickets',None),('free_remaining',None),('free_remaining',0)])
 def test_zero_cost_fields_must_be_independently_explicit(field,value):
-    from demo import make_screen
+    from cli.demo import make_screen
     turn=first_turn();turn=turn.model_copy(update={'cost':turn.cost.model_copy(update={field:value})})
-    policy=SafetyPolicy(autonomous_request=AutonomousRequest(goal='free draw',allow_free_gacha=True))
+    policy=SafetyPolicy(adapter=application_adapter('browndust2',AutonomousRequest(goal='free draw',allow_free_gacha=True)))
     with pytest.raises(SafetyViolation):policy.validate(turn,make_screen(0))
     with pytest.raises(SafetyViolation):policy.validate_guard(guard_for(turn))
 
 
 def test_legacy_policy_does_not_accept_autonomous_capabilities():
-    from demo import make_screen
-    with pytest.raises(SafetyViolation):SafetyPolicy().validate(first_turn(),make_screen(0))
+    from cli.demo import make_screen
+    with pytest.raises(SafetyViolation):SafetyPolicy(adapter=application_adapter('browndust2')).validate(first_turn(),make_screen(0))
 
 
 def test_non_applicable_cost_is_only_allowed_for_independently_classified_non_resource_action():
-    from demo import make_screen
+    from cli.demo import make_screen
     turn=first_turn('navigation')
     turn=turn.model_copy(update={'cost':turn.cost.model_copy(update={
         'premium_currency':None,'tickets':None,'money_minor':None})})
-    policy=SafetyPolicy(autonomous_request=AutonomousRequest(goal='navigate'))
+    policy=SafetyPolicy(adapter=application_adapter('browndust2',AutonomousRequest(goal='navigate')))
     policy.validate(turn,make_screen(0));policy.validate_guard(guard_for(turn))
     turn=turn.model_copy(update={'cost':turn.cost.model_copy(update={'tickets':1})})
     with pytest.raises(SafetyViolation):policy.validate(turn,make_screen(0))
@@ -250,7 +250,7 @@ def test_free_target_becoming_paid_before_guard_or_dispatch_never_executes(tmp_p
     request=AutonomousRequest(goal=ui.goal,allow_free_gacha=True)
     result=run_tasks(ui,ScriptedPlanningModel(ui),ScriptedIndependentGuard(ui),
         Settings(limits=Limits(settle_seconds=0,max_replans=1)),
-        load_game(PROJECT_ROOT/'games','browndust2'),'browndust2',tmp_path,autonomous_request=request)[0]
+        load_game(PROJECT_ROOT/'apps','browndust2'),'browndust2',tmp_path,autonomous_request=request)[0]
     assert result['status']=='stopped' and not any(a['kind']=='draw' for a in ui.actions)
     assert result['autonomy']['free_draws_attempted']==0
 
@@ -258,12 +258,11 @@ def test_free_target_becoming_paid_before_guard_or_dispatch_never_executes(tmp_p
 def test_missing_goal_mode_or_overbroad_capability_binding_fails_before_device(tmp_path):
     import shutil
     root=tmp_path/'p'
-    shutil.copytree(PROJECT_ROOT/'skills/browndust2-autonomous',root/'skills/browndust2-autonomous')
-    path=root/'skills/browndust2-autonomous/runtime.yaml'
-    data=yaml.safe_load(path.read_text());data['allowed_capabilities']=[]
-    path.write_text(yaml.safe_dump(data))
+    shutil.copytree(PROJECT_ROOT/'apps/browndust2/prompts',root/'apps/browndust2/prompts')
+    game=load_game(PROJECT_ROOT/'apps','browndust2')
+    game.autonomous.allowed_capabilities=[]
     with pytest.raises(ValueError,match='capability'):
-        run_tasks(object(),object(),object(),Settings(),load_game(PROJECT_ROOT/'games','browndust2'),
+        run_tasks(object(),object(),object(),Settings(),game,
             'browndust2',tmp_path/'never',project_root=root,
             autonomous_request=AutonomousRequest(goal='free draw',allow_free_gacha=True))
     assert not (tmp_path/'never').exists()
@@ -285,8 +284,8 @@ def test_progress_journal_outlives_six_turn_history_without_enlarging_permission
 @pytest.mark.parametrize('progress',[True,False])
 def test_same_coordinate_can_advance_new_pages_but_not_repeat_on_unchanged_page(tmp_path,progress):
     from examples.autonomous_ui import Control
-    from agent.schemas import TargetBounds
-    from demo import safe_guard
+    from core.schemas import TargetBounds
+    from cli.demo import safe_guard
     class ChainUI(SyntheticUI):
         stage=0
         state='page-0'
@@ -315,7 +314,7 @@ def test_same_coordinate_can_advance_new_pages_but_not_repeat_on_unchanged_page(
                 previous_effect=decision.previous_effect,coverage=None,remaining_free_draws=None)
             return Reply(value.model_dump_json(),0,{})
     result=run_tasks(ui,Planner(),Guard(),Settings(limits=Limits(settle_seconds=0)),
-        load_game(PROJECT_ROOT/'games','browndust2'),'browndust2',tmp_path,
+        load_game(PROJECT_ROOT/'apps','browndust2'),'browndust2',tmp_path,
         autonomous_request=AutonomousRequest(goal=ui.goal))[0]
     assert result['status']==('completed' if progress else 'stopped')
     assert len(ui.actions)==(4 if progress else 2)

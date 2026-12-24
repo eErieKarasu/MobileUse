@@ -13,7 +13,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+ROOT_DIR = Path(__file__).resolve().parents[1]; sys.path[:0] = [str(ROOT_DIR / "src"), str(ROOT_DIR)]
 
 from PIL import Image, ImageDraw
 from perception.screenshot import Screenshot
@@ -168,6 +168,6 @@ if __name__ == "__main__":
     root = Path(__file__).resolve().parents[1]
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=Path, default=root / "data/replays/browndust2-mail")
-    parser.add_argument("--assets-dir", type=Path, default=root / "games/browndust2/resources/detectors/mail-ui")
+    parser.add_argument("--assets-dir", type=Path, default=root / "apps/browndust2/resources/detectors/mail-ui")
     args = parser.parse_args()
     print(build(root, args.output_dir, args.assets_dir))

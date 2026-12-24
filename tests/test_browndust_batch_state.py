@@ -9,7 +9,7 @@ import pytest
 
 from core.contracts import ActionClaim, CapabilityGrant, GoalDecision, ResourceAmount, ResourceLimit, TaskContract
 from core.planning import EffectAssessment, Subgoal
-from games.browndust2.gacha_batch_state import BatchState
+from app_automation.apps.browndust2.gacha_batch_state import BatchState
 from perception.observation import FrameInfo, ScreenObservation
 from perception.screenshot import Screenshot
 from runtime.application import generic_adapter

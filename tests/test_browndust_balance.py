@@ -6,7 +6,7 @@ import json
 from PIL import Image, ImageDraw
 import pytest
 
-from games.browndust2.gacha_balance import balance_element, observe_balance, observe_paid_balance
+from app_automation.apps.browndust2.gacha_balance import balance_element, observe_balance, observe_paid_balance
 from perception.observation import FrameInfo
 from perception.screenshot import Screenshot
 from perception.text import TextResult, TextSpan
@@ -211,7 +211,7 @@ def test_two_crop_attempts_share_deadline_and_preserve_dotted_observations(monke
     from types import SimpleNamespace
     _, spans, screen, value = dotted_fixture()
     clock = SimpleNamespace(value=0)
-    monkeypatch.setattr("games.browndust2.gacha_balance.time", SimpleNamespace(monotonic=lambda: clock.value))
+    monkeypatch.setattr("app_automation.apps.browndust2.gacha_balance.time", SimpleNamespace(monotonic=lambda: clock.value))
     def advance():
         clock.value += .2
     backend = CropAnswers([[value.model_copy(update={"text": "61.627"})], [value]], advance)
@@ -226,7 +226,7 @@ def test_paid_zero_and_punctuation_crops_share_the_same_budget(monkeypatch):
     _, spans, screen, value = dotted_fixture()
     paid = spans.pop(2)
     clock = SimpleNamespace(value=0)
-    monkeypatch.setattr("games.browndust2.gacha_balance.time", SimpleNamespace(monotonic=lambda: clock.value))
+    monkeypatch.setattr("app_automation.apps.browndust2.gacha_balance.time", SimpleNamespace(monotonic=lambda: clock.value))
     def advance():
         clock.value += .2
     backend = CropAnswers([[paid], [value.model_copy(update={"text": "61.627"})], [value]], advance)
@@ -292,7 +292,7 @@ def test_punctuation_retry_does_not_cross_deadline(monkeypatch):
     from types import SimpleNamespace
     _, spans, screen, value = dotted_fixture()
     clock = SimpleNamespace(value=0)
-    monkeypatch.setattr("games.browndust2.gacha_balance.time", SimpleNamespace(monotonic=lambda: clock.value))
+    monkeypatch.setattr("app_automation.apps.browndust2.gacha_balance.time", SimpleNamespace(monotonic=lambda: clock.value))
     def advance():
         clock.value += .2
     backend = CropAnswers([[value.model_copy(update={"text": "61.627"})], [value]], advance)
@@ -304,7 +304,7 @@ def test_late_integer_crop_is_not_accepted_after_shared_deadline(monkeypatch):
     from types import SimpleNamespace
     _, spans, screen, value = dotted_fixture()
     clock = SimpleNamespace(value=0)
-    monkeypatch.setattr("games.browndust2.gacha_balance.time", SimpleNamespace(monotonic=lambda: clock.value))
+    monkeypatch.setattr("app_automation.apps.browndust2.gacha_balance.time", SimpleNamespace(monotonic=lambda: clock.value))
     def advance():
         clock.value += .2
     backend = CropAnswers([[value]], advance)

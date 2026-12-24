@@ -11,9 +11,9 @@ import random
 
 from PIL import Image, ImageDraw
 
-from agent.model import Reply
-from agent.schemas import TargetBounds
-from demo import safe_guard
+from models.base import Reply
+from core.schemas import TargetBounds
+from cli.demo import safe_guard
 from mobile.adb import DeviceError
 from perception.screenshot import Screenshot
 from app_automation.apps.browndust2.autonomy import (ActionCost, AutonomousDecision, AutonomousGuard, EffectAssessment,

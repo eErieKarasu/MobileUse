@@ -1,8 +1,8 @@
 import pytest
 
-from agent.model import Reply
-from demo import make_screen
-from games.browndust2.mail_facts import SemanticMailWorkflow, interpret_mail
+from models.base import Reply
+from cli.demo import make_screen
+from app_automation.apps.browndust2.mail_facts import SemanticMailWorkflow, interpret_mail
 from perception.observation import ScreenObservation
 from perception.types import Box
 from perception.vision_observer import FactDraft, FactElement, VisionObservationProvider

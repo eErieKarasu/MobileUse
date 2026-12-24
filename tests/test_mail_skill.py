@@ -10,17 +10,18 @@ from types import SimpleNamespace
 import pytest
 
 PROJECT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(PROJECT))
-spec = importlib.util.spec_from_file_location('mail_skill_step', PROJECT / 'skills/browndust2-mail-reward/scripts/mail_step.py')
+sys.path.insert(0, str(PROJECT / 'src'))
+spec = importlib.util.spec_from_file_location('mail_skill_step', PROJECT / 'scripts/mail_step.py')
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
-from agent.schemas import Decision
-from demo import DemoRuntime, make_screen
+from app_automation.composition import application_adapter
+from cli.demo import DemoRuntime, make_screen
+from core.schemas import Decision
+from core.settings import Limits
 from mobile.actions import execute
 from mobile.adb import DeviceError
-from mobile.screenshot import Screenshot
-from safety.policy import SafetyPolicy
-from settings import Limits
+from perception.screenshot import Screenshot
+from runtime.policy import SafetyPolicy
 
 
 def session(tmp_path, device=None):
@@ -30,7 +31,7 @@ def session(tmp_path, device=None):
     obj.run.mkdir()
     obj.Screen, obj.Decision, obj.execute = Screenshot, Decision, execute
     obj.device = device or DemoRuntime()
-    obj.policy = SafetyPolicy()
+    obj.policy = SafetyPolicy(adapter=application_adapter('browndust2'))
     obj.settings = SimpleNamespace(limits=Limits())
     frame = obj.run / 'initial.png'
     frame.write_bytes(make_screen(0).png)
@@ -136,10 +137,10 @@ def test_input_limit_blocks_before_dispatch(tmp_path):
 
 def test_project_discovery_survives_checkout_move(tmp_path, monkeypatch):
     checkout = tmp_path / 'moved checkout'
-    (checkout / 'mobile').mkdir(parents=True)
+    (checkout / 'src/mobile').mkdir(parents=True)
     (checkout / 'main.py').touch()
-    (checkout / 'mobile/device.py').touch()
-    script = checkout / 'skills/browndust2-mail-reward/scripts/mail_step.py'
+    (checkout / 'src/mobile/device.py').touch()
+    script = checkout / 'scripts/mail_step.py'
     script.parent.mkdir(parents=True)
     script.touch()
     monkeypatch.chdir(tmp_path)

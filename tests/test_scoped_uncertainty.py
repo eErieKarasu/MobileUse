@@ -1,11 +1,11 @@
 import pytest
 
-from agent.model import Reply
-from demo import make_screen
+from models.base import Reply
+from cli.demo import make_screen
 from perception.observation import FrameInfo, ObservationUncertainty, ScreenObservation, ObservationError
 from perception.types import Box
 from perception.vision_observer import FactDraft, FactElement, DraftUncertainty, VisionObservationProvider
-from games.browndust2.mail_facts import interpret_mail
+from app_automation.apps.browndust2.mail_facts import interpret_mail
 
 
 def raw_uncertain(scope="element", aspect="identity", index=0, region=None):

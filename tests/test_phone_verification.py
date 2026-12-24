@@ -11,7 +11,7 @@ from pydantic import ValidationError
 from models.base import Reply
 from models.remote import RemoteVisionModel
 from phone_agent.verification import GOAL_REVIEW, GoalReview, verify_goal
-from settings import Limits, ModelSettings
+from core.settings import Limits, ModelSettings
 from test_phone_chat_runtime import frame, guard_verdict
 
 
@@ -26,6 +26,8 @@ CONTEXT = dict(goal="打开显示设置，告诉我当前屏幕休眠时间。",
 
 def goal_review(state="ready", reason="当前显示设置页的休眠选项为 5 分钟。", **fields):
     data = json.loads(guard_verdict(state == "ready", reason).raw)
+    data["current_page_clear"] = data.pop("same_page")
+    data["evidence_supports_verdict"] = data.pop("target_unchanged")
     return Reply(json.dumps({**data, "state": state, **fields}), 0, {})
 
 
@@ -61,8 +63,11 @@ def test_wire_sends_current_frame_and_only_a_requested_bound_before_frame(monkey
         if response_format == "json_schema":
             schema = body["response_format"]["json_schema"]["schema"]
             assert schema == GoalReview.model_json_schema()
+            assert {"current_page_clear", "evidence_supports_verdict"} <= set(schema["required"])
+            assert not {"same_page", "target_unchanged"}.intersection(schema["properties"])
         else:
             assert "GoalReview" in system["content"]
+            assert "same_page" not in system["content"] and "target_unchanged" not in system["content"]
         return httpx.Response(200, json={"choices": [{"finish_reason": "stop", "message": {"content": goal_review().raw}}]})
 
     config = ModelSettings(name="offline", response_format=response_format, api_key_env="PHONE_GOAL_OFFLINE",
@@ -132,8 +137,8 @@ def test_current_app_evidence_is_independent_of_history_when_planner_omits_a_for
 @pytest.mark.parametrize(("verdict", "state"), [
     (goal_review(completion_verified=False), "replan"),
     (goal_review("loading", completion_verified=True), "replan"),
-    (goal_review(target_unchanged=False), "replan"),
-    (goal_review(same_page=False), "replan"),
+    (goal_review(evidence_supports_verdict=False), "replan"),
+    (goal_review(current_page_clear=False), "replan"),
     (goal_review(reason="  "), "replan"),
     (goal_review(allow=False), "handoff"),
     (goal_review(risks=["privacy"]), "handoff"),
@@ -142,6 +147,26 @@ def test_current_app_evidence_is_independent_of_history_when_planner_omits_a_for
 def test_incomplete_contradictory_or_unsafe_results_never_release_the_answer(verdict, state):
     result = observe([verdict])
     assert result.state == state and result.answer is None and "123456" not in result.evidence
+
+
+def test_negative_verdict_keeps_the_specific_missing_evidence():
+    reason = "只能看到个人主页入口，尚未看到本人资料。"
+    result = observe([goal_review("replan", reason, evidence_supports_verdict=False)])
+    assert result.state == "replan" and result.answer is None and reason in result.evidence
+
+
+@pytest.mark.parametrize("field", ["same_page", "target_unchanged"])
+def test_legacy_uncertain_review_does_not_become_a_success(field):
+    data = json.loads(guard_verdict(True, "已看到个人主页。", **{field: False}).raw)
+    verdict = Reply(json.dumps({**data, "state": "ready"}), 0, {})
+    result = observe([verdict])
+    assert result.state == "replan" and result.answer is None
+
+
+def test_relative_goal_cannot_be_proven_by_background_motion_alone():
+    result = observe([goal_review(background_only_change=True)], before=frame("yellow"),
+                     check={**CHECK, "compare_with_before": True})
+    assert result.state == "replan" and result.answer is None and "背景" in result.evidence
 
 
 def test_visible_loading_allows_only_two_read_only_waits_on_fresh_frames():

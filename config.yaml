@@ -15,6 +15,20 @@ model:
 # 可配置另一个独立视觉模型；null 表示同模型的独立审查请求。
 guard_model: null
 
+# AI 手机可单独指定低延迟模型，未指定时沿用 model。
+# 支持 thinking.type 的网关可在对应模型下设置 phone_reasoning: disabled。
+# 支持 reasoning_effort 的网关可按实际能力选 none、minimal 或 low。
+phone_model: null
+
+# 仅在面板选择 Live 并发送任务时生效。默认由现有手机视觉模型独立观察变化帧。
+phone_live:
+  interval_seconds: 1.0
+  max_frames: 120
+  # 需要支持图片输入和纯文本输出的 Realtime WebSocket 服务时取消下三行注释。
+  # realtime:
+  #   name: gpt-realtime
+  #   api_key_env: OPENAI_API_KEY
+
 limits:
   max_steps: 50
   max_seconds: 600

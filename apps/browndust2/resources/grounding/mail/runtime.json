@@ -1,0 +1,4 @@
+{
+  "ocr_worker": "tools/local-text-ocr",
+  "references": "apps/browndust2/resources/grounding/mail/references.json"
+}

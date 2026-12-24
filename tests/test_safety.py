@@ -3,9 +3,10 @@ import json
 import pytest
 from pydantic import ValidationError
 
-from agent.schemas import Decision
-from demo import make_decision, make_screen, safe_guard
-from safety.policy import SafetyPolicy, SafetyViolation
+from app_automation.composition import application_adapter
+from cli.demo import make_decision, make_screen, safe_guard
+from core.schemas import Decision
+from runtime.policy import SafetyPolicy, SafetyViolation
 
 
 @pytest.mark.parametrize("move", [
@@ -50,7 +51,9 @@ def test_resources_fail_closed(resource):
 
 
 def test_stamina_requires_task_opt_in():
-    SafetyPolicy(allow_natural_stamina=True).validate_guard(safe_guard(resource="natural_stamina"))
+    SafetyPolicy(adapter=application_adapter("browndust2", allow_natural_stamina=True)).validate_guard(
+        safe_guard(resource="natural_stamina")
+    )
 
 
 def test_swipe_cannot_cross_protected_area():
@@ -71,7 +74,7 @@ def test_low_confidence_cannot_execute():
 
 @pytest.mark.parametrize("action", ["tap", "finish"])
 def test_complete_bounds_required_even_on_an_unchanged_screen(action):
-    from safety.freshness import FreshnessViolation, validate_freshness
+    from perception.freshness import FreshnessViolation, validate_freshness
     payload = make_decision(action).model_dump()
     payload["target_bounds"] = None
     with pytest.raises(ValidationError, match="require complete target_bounds"):

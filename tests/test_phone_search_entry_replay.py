@@ -22,6 +22,7 @@ from test_mobile_search_editor import SERVICE, filtered
 from test_phone_search_acceptance import start_dashboard
 from test_phone_search_frames import snapshot as screenshot
 from test_phone_search_loop import SearchPhone
+from phone_search_plan import search_turn
 from test_phone_search_recovery import OpaqueSearchPage, QUERY, form_review
 from test_phone_ui_tree import PKG, button, tree
 from test_phone_verification import goal_review
@@ -102,7 +103,8 @@ def test_dashboard_multiwindow_keyboard_search_outcome(tmp_path, monkeypatch, he
     guard.review.side_effect = review
     monkeypatch.setattr(service, "ADB", lambda *_: adb)
     monkeypatch.setattr(service, "MobileRuntime", lambda _: device)
-    monkeypatch.setattr(service, "RemoteVisionModel", lambda _: guard)
+    turn_model = search_turn(device, Mock(), guard, query="coast")
+    monkeypatch.setattr(service, "RemoteVisionModel", lambda _: turn_model)
     monkeypatch.setattr(ChatControl, "wait", lambda control, seconds: control.check())
     monkeypatch.setattr(ThreadingHTTPServer, "__init__", lambda self, *args: None)
     monkeypatch.setattr(dashboard, "task_bindings", lambda **kwargs: [])

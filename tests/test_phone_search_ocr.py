@@ -5,7 +5,7 @@ import pytest
 from PIL import Image
 
 from core.schemas import TargetBounds
-from demo import make_screen
+from cli.demo import make_screen
 from perception.observation import FrameInfo, ObservationError
 from perception.text import TextResult, TextSpan
 from perception.types import Box

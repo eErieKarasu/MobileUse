@@ -8,10 +8,10 @@ import pytest
 
 from core.contracts import ActionClaim, CapabilityGrant, ResourceAmount, ResourceLimit, TaskContract
 from core.planning import EffectAssessment
+from core.settings import Limits, Settings
 from examples.generic_goal import MemoryUI, ScriptedGuard, ScriptedPlanner, MemoryObserver, build_project, run
 from runtime.application import generic_adapter
 from runtime.session import GoalSession, SessionViolation
-from settings import Settings, Limits
 from tasks.runner import run_tasks
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -19,20 +19,22 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_generic_layers_do_not_import_application_adapters():
     for folder in ['core', 'runtime', 'models', 'mobile', 'perception']:
-        for path in (ROOT/folder).glob('*.py'):
+        for path in (ROOT / 'src' / folder).glob('*.py'):
             tree = ast.parse(path.read_text())
             imports = [n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)]
             imports += [a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names]
-            assert not any(v and (v.startswith(('games.', 'app_automation.apps.')) or v in {'tasks.autonomy', 'safety.policy'})
+            assert not any(v and (v.startswith(('games.', 'app_automation.', 'phone_agent', 'remote_mirror', 'dashboard', 'cli'))
+                                  or v in {'tasks.autonomy'})
                            for v in imports), str(path)
 
 
 def test_generic_goal_runs_with_browndust_adapter_unavailable(tmp_path):
     script = '''
 import importlib.abc, sys
+sys.path.insert(0, 'src')
 class BlockGame(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path=None, target=None):
-        if fullname.startswith(('games.browndust2', 'app_automation.apps.browndust2', 'phone_agent', 'remote_mirror')) or fullname in {'tasks.autonomy','safety.policy'}:
+        if fullname.startswith(('app_automation.apps.browndust2', 'phone_agent', 'remote_mirror')) or fullname in {'tasks.autonomy'}:
             raise AssertionError('Game dependency loaded: '+fullname)
 sys.meta_path.insert(0,BlockGame())
 from pathlib import Path
@@ -40,7 +42,7 @@ from examples.generic_goal import run
 result,ui,guard=run(Path(sys.argv[1]), goal='A goal absent from task aliases')
 assert result['status']=='completed', result
 assert len(ui.actions)==1 and ui.closed
-assert 'games.browndust2' not in sys.modules
+assert 'app_automation.apps.browndust2' not in sys.modules
 '''
     result = subprocess.run([sys.executable, '-c', script, str(tmp_path/'isolated')],
                             cwd=ROOT, capture_output=True, text=True, timeout=30)
@@ -50,14 +52,15 @@ assert 'games.browndust2' not in sys.modules
 def test_phone_turn_dispatch_is_independent_of_installed_apps_and_mirror():
     script = '''
 import importlib.abc, sys
+sys.path.insert(0, 'src')
 class BlockOtherFeatures(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path=None, target=None):
-        if fullname.split('.')[0] in {'games', 'app_automation', 'remote_mirror', 'dashboard'}:
+        if fullname.split('.')[0] in {'app_automation', 'remote_mirror', 'dashboard'}:
             raise AssertionError('Unrelated feature loaded: ' + fullname)
 sys.meta_path.insert(0, BlockOtherFeatures())
+from core.settings import Settings
 from phone_agent.conversation import ChatManager
 from phone_agent.loop import ChatControl, ChatHalted, PhoneChat
-from settings import Settings
 from tasks.runner import run_tasks
 control = ChatControl()
 control.request_stop()
@@ -72,17 +75,10 @@ else:
     assert result.returncode == 0, result.stderr
 
 
-def test_legacy_app_imports_share_the_registered_implementation():
-    from app_automation.apps.browndust2 import gacha as current_gacha
-    from app_automation.apps.browndust2.catalog import SELECTION_TASK_IDS
-    from app_automation.config import GameConfig as CurrentConfig
-    from dashboard import catalog, launcher
-    from games.base import GameConfig
-    from games.browndust2 import gacha
-
-    assert gacha is current_gacha
-    assert GameConfig is CurrentConfig
-    assert catalog.SELECTION_TASK_IDS is launcher.SELECTION_TASK_IDS is SELECTION_TASK_IDS
+def test_source_and_resource_roots_contain_no_legacy_shims():
+    assert not list((ROOT / 'apps').rglob('*.py'))
+    for removed in ('agent', 'assets', 'safety', 'games', 'skills', 'composition.py', 'demo.py', 'settings.py'):
+        assert not (ROOT / removed).exists(), removed
 
 
 def test_animated_target_background_needs_no_navigation_review(tmp_path):

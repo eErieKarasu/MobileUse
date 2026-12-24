@@ -7,9 +7,9 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 import pytest
 
-from games.browndust2.gacha_batch import BatchFreeDrawWorkflow, BatchGachaObserver
-from games.browndust2.gacha_overlay import different_panel_art
-from games.browndust2.gacha_startup import STARTUP_OVERLAY
+from app_automation.apps.browndust2.gacha_batch import BatchFreeDrawWorkflow, BatchGachaObserver
+from app_automation.apps.browndust2.gacha_overlay import different_panel_art
+from app_automation.apps.browndust2.gacha_startup import STARTUP_OVERLAY
 from perception.screenshot import Screenshot
 from perception.text import TextSpan
 from perception.types import Box

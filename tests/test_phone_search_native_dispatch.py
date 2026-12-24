@@ -71,7 +71,7 @@ def test_native_search_dispatch_uses_current_form_across_window_reads(tmp_path, 
 
     def at_dispatch(step):
         nonlocal dispatching
-        if step["status"] == "executing" and step.get("observation") in {"全选并粘贴搜索词", "输入搜索词"}:
+        if step["status"] == "executing" and step.get("operation") in {"全选并粘贴搜索词", "输入搜索词"}:
             dispatching = True
 
     def review(screen, candidate, request, timeout):
@@ -149,7 +149,7 @@ def test_resized_field_must_keep_its_native_binding_before_paste(tmp_path, monke
 
     def at_dispatch(step):
         nonlocal resizing
-        if step.get("observation") == "全选并粘贴搜索词" and step["status"] == "executing":
+        if step.get("operation") == "全选并粘贴搜索词" and step["status"] == "executing":
             resizing = True
 
     def review(screen, candidate, request, timeout):

@@ -3,10 +3,10 @@ import json
 
 import pytest
 
-import main
+from cli import main
 from perception.pages import PageRecognizer
 from perception.template_observer import TemplatePageObserver
-from games.browndust2.mail import MailWorkflow
+from app_automation.apps.browndust2.mail import MailWorkflow
 from perception.replay import evaluate
 from test_mail_workflow import mail_fixture
 
@@ -81,7 +81,7 @@ def test_maa_adapter_uses_inverted_score_and_exclusive_boxes(monkeypatch, score)
     import importlib.util
     import sys
     from types import ModuleType, SimpleNamespace
-    from demo import make_screen
+    from cli.demo import make_screen
     from perception.template import TemplateConfig, TemplateSpec
     from tasks.skills import PROJECT_ROOT
     spec = importlib.util.spec_from_file_location("mail_backend_eval", PROJECT_ROOT / "scripts/evaluate_mail_backend.py")

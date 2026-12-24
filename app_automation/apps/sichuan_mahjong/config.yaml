@@ -1,7 +1,0 @@
-game:
-  name: 四川麻将投屏
-  package: desktop:projection
-tasks:
-  - id: advise
-    skill: sichuan-mahjong-advice
-    goal: 根据当前可见牌局给出人工操作建议。

@@ -6,10 +6,10 @@ from uuid import uuid4
 
 import pytest
 
-from dashboard.chat import ChatError, ChatManager
+from app_automation.launcher import LaunchManager
+from app_automation.runs import RunRepository
 from dashboard.home_activity import home_activity, review_snapshot
-from dashboard.launcher import LaunchManager
-from dashboard.runs import RunRepository
+from phone_agent.conversation import ChatError, ChatManager
 from runtime.runlog import LAUNCH_ID_ENV, RunLog
 
 
@@ -113,7 +113,7 @@ def test_early_failed_admission_and_incomplete_journal_are_not_live(tmp_path, mo
     def fail(*args, **kwargs):
         raise OSError('synthetic private diagnostic')
 
-    monkeypatch.setattr('dashboard.launcher.subprocess.Popen', fail)
+    monkeypatch.setattr('app_automation.launcher.subprocess.Popen', fail)
     launch_id = str(uuid4())
     manager._spawn({'request_id': launch_id, 'game_id': 'example', 'task_id': 'mail'}, [], 'A')
     feed = home_activity(manager.repository, chat, 'A', manager)
@@ -149,7 +149,7 @@ def test_live_admission_becomes_one_reviewable_game_run(tmp_path, monkeypatch):
             assert release.wait(3)
             return 0
 
-    monkeypatch.setattr('dashboard.launcher.subprocess.Popen', lambda *args, **kw: LocalProcess())
+    monkeypatch.setattr('app_automation.launcher.subprocess.Popen', lambda *args, **kw: LocalProcess())
     reap = manager._reap
 
     def mark_reaped(*args):

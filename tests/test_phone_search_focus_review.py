@@ -5,13 +5,23 @@ from unittest.mock import Mock
 from PIL import Image
 import pytest
 
-from models.base import Reply
+from models.base import ModelTimeout, Reply
 from phone_agent.search_visual import FocusReviewBudget, FocusReviewTimeout, GeometryConflict
-from settings import Limits
+from core.settings import Limits
 from test_phone_search_form_diagnostics import observe
 from test_phone_search_frames import snapshot
 from test_phone_search_recovery import OpaqueSearchPage, form_review
 from test_phone_ui_tree import editor, tree, view
+
+
+def test_submit_review_has_its_own_deadline_and_no_input_receipt_on_timeout():
+    phone, guard, steps = OpaqueSearchPage(), Mock(), Mock()
+    guard.review.side_effect = ModelTimeout("private", retryable=True)
+    with pytest.raises(FocusReviewTimeout, match="提交控件核验超时，未发送搜索"):
+        observe(phone, guard, steps, before_input=False)
+    assert 0 < guard.review.call_args.args[-1] <= Limits().search_focus_review_seconds
+    assert "未发送搜索" in steps.diagnose.call_args.args[0]
+    assert not phone.calls
 
 
 def test_pre_paste_review_respects_wall_clock_when_provider_does_not_return():
@@ -67,6 +77,7 @@ def test_reported_december_bounds_map_back_to_the_status_bar_on_full_size_frame(
         observe(phone, guard, steps, query="海边正常穿搭")
     actual_frame, _, request, _ = guard.review.call_args.args
     assert actual_frame is screen and request["editor_candidate_region"]["bounds"] == [0, 100, 1903, 2999]
+    assert request["editor_candidate_region"]["original_size"] == [1904, 3040]
     data = error.value.geometry
     assert data["reported_rect"] == [30, 10, 890, 30]
     assert data["vision_editor_rect"] == [57, 30, 1694, 91]

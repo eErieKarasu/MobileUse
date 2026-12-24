@@ -78,24 +78,16 @@ def launcher_tree(*ids):
                                   for name in ids])
 
 
-@pytest.mark.parametrize("dump,expected", [
-    (visible(HOME, dialog=True), "unknown"),
-    ("Permission denial", "launcher_package"),
-    (visible(HOME).replace("aa u0", "dd u0"), "unknown"),
-    (visible(HOME), "launcher"),
-    (visible(HOME, dialog=True).replace("mDisplayId=0", "mDisplayId=1", 1), "launcher"),
-    (visible(HOME, dialog=True).replace("ty=APPLICATION_OVERLAY", "ty=STATUS_BAR"), "launcher"),
-    (visible(HOME, dialog=True).replace("ty=APPLICATION_OVERLAY", "ty=2038"), "unknown"),
-])
-def test_opaque_or_transparent_non_focusable_overlay_needs_separate_evidence(dump, expected):
+def test_desktop_state_skips_visible_window_dump_when_focus_is_verified():
     def command(*args):
         if "resolve-activity" in args:
             return HOME.encode()
         if args[-2:] == ("activity", "activities"):
             return (activity(HOME) + "\n  mKeyguardShowing=false").encode()
-        return (focused(HOME) if args[-1] == "displays" else dump).encode()
+        assert args[-2:] == ("window", "displays")
+        return focused(HOME).encode()
     adb = SimpleNamespace(command=command, assert_connected=lambda: None)
-    assert read_desktop_state(adb).kind == expected
+    assert read_desktop_state(adb).kind == "launcher"
 
 
 def snapshot_device(activities, windows):
@@ -211,12 +203,12 @@ def test_home_from_an_app_checks_the_new_focused_activity_without_vision():
     device.screenshot.assert_not_called()
 
 
-@pytest.mark.parametrize("surface", ["workspace", "apps_list_view", "overview_panel", "folder_content"])
-def test_existing_launcher_component_checks_workspace_without_vision(surface):
-    device, steps = device_with_states(*(["launcher"] * 4)), []
-    device.read_ui_tree = Mock(side_effect=[launcher_tree(surface, "hotseat"), launcher_tree("workspace", "hotseat")])
+@pytest.mark.parametrize("state", ["launcher", "launcher_package"])
+def test_existing_launcher_component_returns_home_without_tree_or_vision(state):
+    device, steps = device_with_states(state, state), []
+    device.read_ui_tree = Mock(side_effect=AssertionError("Unexpected UI tree read"))
     assert run_direct_home(device, pytest.fail, steps)["status"] == "completed"
-    assert device.calls == ([] if surface == "workspace" else ["home"])
+    assert device.calls == ["home"]
     device.screenshot.assert_not_called()
 
 
@@ -253,12 +245,11 @@ def test_inconclusive_native_home_queries_only_review_the_result_and_explain_why
     review.assert_called_once()
 
 
-def test_locking_during_tree_read_discards_the_old_workspace():
+def test_locking_after_home_dispatch_reports_locked():
     device = device_with_states("launcher", "locked")
-    device.read_ui_tree = Mock(return_value=launcher_tree("workspace", "hotseat"))
-    with pytest.raises(ChatHalted, match="已锁定"):
+    with pytest.raises(ChatHalted, match="锁定"):
         run_direct_home(device, pytest.fail, [])
-    assert device.calls == []
+    assert device.calls == ["home"]
 
 
 @pytest.mark.parametrize("state,expected_inputs", [("locked", []), ("covered", ["home"]), ("away", ["home"])])
@@ -303,9 +294,9 @@ def test_cancellation_during_last_observation_keeps_home_input_single():
 def test_stop_during_a_system_lookup_starts_no_further_commands():
     control = ChatControl()
     def command(*args):
-        assert "resolve-activity" in args
+        assert args[-2:] == ("activity", "activities")
         control.request_stop()
-        return HOME.encode()
+        return (activity(READER) + "\n  mKeyguardShowing=false").encode()
     adb = SimpleNamespace(command=command, assert_connected=lambda: None)
     with pytest.raises(ChatHalted, match="已停止"):
         read_desktop_state(adb, control.check)

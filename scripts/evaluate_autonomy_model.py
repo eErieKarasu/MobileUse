@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 import sys
 
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+ROOT_DIR = Path(__file__).resolve().parents[1]; sys.path[:0] = [str(ROOT_DIR / "src"), str(ROOT_DIR)]
 
 
 def main():
@@ -21,10 +21,10 @@ def main():
     parser.add_argument('--simulate-input',action='store_true',help='Execute at most six turns in the in-memory synthetic UI only')
     args=parser.parse_args()
     from dotenv import load_dotenv
-    from agent.model import RemoteVisionModel
+    from models.remote import RemoteVisionModel
     from examples.autonomous_ui import SyntheticUI
     from app_automation.config import load_game
-    from settings import load_settings,Limits,ModelSettings
+    from core.settings import load_settings,Limits,ModelSettings
     from app_automation.apps.browndust2.autonomy import AutonomousRequest
     from tasks.runner import run_tasks
     root=Path(__file__).resolve().parents[1]

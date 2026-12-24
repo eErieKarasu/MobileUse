@@ -6,11 +6,11 @@ import pytest
 
 from core.contracts import TaskContract
 from examples.generic_goal import MemoryUI, MemoryObserver, ScriptedPlanner, ScriptedGuard, build_project
-from games.browndust2.resource_gate import review_reason
+from app_automation.apps.browndust2.resource_gate import review_reason
 from perception.observation import FrameInfo, PixelObserver
 from perception.text import TextResult, TextSpan
 from perception.types import Box
-from settings import Settings, Limits
+from core.settings import Settings, Limits
 from tasks.runner import run_tasks
 
 

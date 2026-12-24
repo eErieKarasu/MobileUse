@@ -10,7 +10,7 @@ import pytest
 
 from core.contracts import ActionClaim, CapabilityGrant, GoalDecision, GoalGuard, ResourceAmount, ResourceLimit, TaskContract
 from core.planning import EffectAssessment, EffectContract, effect_bound_schema
-from demo import safe_guard
+from cli.demo import safe_guard
 from examples.generic_goal import MemoryUI, MemoryObserver, ScriptedPlanner, ScriptedGuard, build_project
 from models.base import Reply
 from models.remote import RemoteVisionModel
@@ -19,7 +19,7 @@ from perception.screenshot import Screenshot
 from perception.types import Box
 from runtime.application import generic_adapter
 from runtime.session import SessionViolation, StateResyncRequired
-from settings import Limits, ModelSettings, Settings
+from core.settings import Limits, ModelSettings, Settings
 from tasks.runner import run_tasks
 
 

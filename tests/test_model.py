@@ -3,9 +3,11 @@ import json
 import httpx
 import pytest
 
-from agent.model import ModelError, RemoteVisionModel
-from demo import make_decision, make_screen
-from settings import ModelSettings
+from models.base import ModelError
+
+from models.remote import RemoteVisionModel
+from cli.demo import make_decision, make_screen
+from core.settings import ModelSettings
 
 
 def make_model(monkeypatch, handler, **config):

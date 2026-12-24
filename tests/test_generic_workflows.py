@@ -7,11 +7,11 @@ import pytest
 
 from examples.offline_preferences import (IDENTITY, PACKAGE, PreferencesWorkflow, ScriptedGuard,
                                           SnapshotObserver, SyntheticRuntime, build, registry)
-from games.base import GameConfig, load_game
+from app_automation.config import GameConfig, load_game
 from perception.changes import ChangeAnalyzer
 from perception.observation import ScreenObservation
 from perception.replay import evaluate
-from settings import Limits, Settings
+from core.settings import Limits, Settings
 from tasks.registry import RuntimeRegistry
 from tasks.runner import run_tasks
 from tasks.skills import prepare_tasks, prepare_workflow_factories
@@ -28,7 +28,7 @@ def app(tmp_path):
 def run_example(root, *, runtime=None, guard=None, registered=None, **kwargs):
     runtime, guard = runtime or SyntheticRuntime(root), guard or ScriptedGuard()
     settings = Settings(limits=Limits(settle_seconds=0, max_replans=0))
-    result = run_tasks(runtime, guard, guard, settings, load_game(root / "games", IDENTITY[0]), IDENTITY[0],
+    result = run_tasks(runtime, guard, guard, settings, load_game(root / "apps", IDENTITY[0]), IDENTITY[0],
                        root / "runtime-logs", task_id="应用演示设置", project_root=root,
                        local_workflow=True, registry=registered or registry(), **kwargs)[0]
     return result, runtime, guard
@@ -49,7 +49,7 @@ def test_another_app_task_and_ui_tree_provider_reuse_the_same_runner(tmp_path, s
     assert observations[0]["scene_id"] == "preferences.panel"
     assert observations[0]["elements"][0]["evidence"][0]["source"] == "ui_tree"
     assert observations[0]["frame"]["width"] == size[0]
-    prepared = prepare_tasks(load_game(root / "games", IDENTITY[0]), IDENTITY[0], "apply_setting", root)
+    prepared = prepare_tasks(load_game(root / "apps", IDENTITY[0]), IDENTITY[0], "apply_setting", root)
     report = evaluate(dataset, prepare_workflow_factories(prepared, root, registry())[0])
     assert report["summary"]["samples_correct"] == 4
     assert report["summary"]["sequences_correct"] == 3
@@ -131,29 +131,30 @@ def test_semantic_state_blocks_input_even_if_pixels_and_guard_are_unchanged(app,
 @pytest.mark.parametrize("fault", ["workflow", "provider", "binding", "external-resource"])
 def test_unregistered_or_mismatched_adapters_fail_before_device_use(app, fault):
     root, _ = app
-    binding_file = root / "skills/example-preferences/runtime.yaml"
+    binding_file = root / "apps/preferences/app.yaml"
     binding = json.loads(binding_file.read_text())
+    task = binding["tasks"][0]
     registered = registry()
     if fault == "workflow":
-        binding["workflow"]["id"] = "unregistered-workflow-v1"
+        task["workflow"]["id"] = "unregistered-workflow-v1"
     elif fault == "provider":
-        binding["workflow"]["perception"]["id"] = "unregistered-provider-v1"
+        task["workflow"]["perception"]["id"] = "unregistered-provider-v1"
     elif fault == "external-resource":
-        binding["workflow"]["perception"]["resource"] = "../outside.json"
+        task["workflow"]["perception"]["resource"] = "../outside.json"
     else:
         registered = RuntimeRegistry()
         registered.register_observer("example-ui-snapshots-v1", SnapshotObserver)
         registered.register_workflow("example-apply-setting-v1", {("other", PACKAGE, IDENTITY[2])}, PreferencesWorkflow)
     binding_file.write_text(json.dumps(binding))
     with pytest.raises(ValueError):
-        run_tasks(object(), object(), object(), Settings(), load_game(root / "games", IDENTITY[0]),
+        run_tasks(object(), object(), object(), Settings(), load_game(root / "apps", IDENTITY[0]),
                   IDENTITY[0], root / "never-created", project_root=root, local_workflow=True, registry=registered)
     assert not (root / "never-created").exists()
 
 
 def test_new_task_ids_require_explicit_skill_and_goal():
-    for task in ({"id": "new_task", "goal": "Do something"}, {"id": "new_task", "skill": "some-skill"}):
-        with pytest.raises(ValueError, match="bound skill and explicit goal"):
+    for task in ({"id": "new_task", "goal": "Do something"}, {"id": "new_task", "prompt": "prompts/some.md"}):
+        with pytest.raises(ValueError, match="bound prompt/workflow and explicit goal"):
             GameConfig.model_validate({"game": {"name": "test", "package": PACKAGE}, "tasks": [task]})
 
 
@@ -161,7 +162,7 @@ def test_default_registry_loads_only_the_bound_app_and_preserves_custom_registri
     from app_automation import composition
     from tasks.registry import default_registry
     root, _ = app
-    prepared = prepare_tasks(load_game(root / "games", IDENTITY[0]), IDENTITY[0], "apply_setting", root)
+    prepared = prepare_tasks(load_game(root / "apps", IDENTITY[0]), IDENTITY[0], "apply_setting", root)
     selected = []
 
     def register(runtime):
@@ -209,7 +210,7 @@ def test_bounded_observer_receives_task_deadline_and_is_closed_after_guard_rejec
 
 def test_bound_factory_snapshots_config_and_isolates_each_instance(app):
     root, _ = app
-    prepared = prepare_tasks(load_game(root / "games", IDENTITY[0]), IDENTITY[0], "apply_setting", root)
+    prepared = prepare_tasks(load_game(root / "apps", IDENTITY[0]), IDENTITY[0], "apply_setting", root)
     skill = prepared[0][1]
     skill.workflow.parameters["items"] = ["original"]
     skill.workflow.perception.parameters["items"] = ["original"]

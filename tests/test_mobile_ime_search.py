@@ -3,7 +3,7 @@ from xml.etree import ElementTree as ET
 
 import pytest
 
-from mobile.adb import ADB, DeviceOffline
+from mobile.adb import ADB, DeviceError, DeviceOffline
 from mobile.device import ForegroundMismatch, MobileRuntime
 
 
@@ -44,10 +44,36 @@ def device(root, *, foreground=PACKAGE):
             return ET.tostring(root, encoding="utf-8") + b"UI hierchary dumped to /proc/self/fd/1"
         if args == ACTIVITIES:
             return f"topResumedActivity=ActivityRecord x {foreground}/.Main".encode()
-        assert args == ("shell", "input", "tap", "85", "180")
+        assert args in {("shell", "input", "tap", "85", "180"), ("shell", "input", "keyevent", "KEYCODE_ENTER")}
         return b""
     adb.command.side_effect = command
     return MobileRuntime(adb)
+
+
+@pytest.mark.parametrize("change", ["none", "connection", "text", "multiline", "hidden", "send", "query"])
+def test_anonymous_keyboard_requires_the_same_bound_search_action_at_dispatch(change):
+    root = snapshot(key_class="android.view.View", key_id="", label="")
+    runtime = device(root)
+    runtime.search_editor_snapshot = Mock(return_value=("search", None, b"abc"))
+    runtime.search_editor_active = lambda _: True
+    editor = runtime.read_ime_search_editor(PACKAGE).nodes[0]
+    assert runtime.prepare_ime_search(PACKAGE, QUERY) is None
+    send = runtime.prepare_bound_ime_search(PACKAGE, QUERY, editor)
+    assert callable(send)
+    if change == "none":
+        send()
+        runtime.adb.command.assert_called_with("shell", "input", "keyevent", "KEYCODE_ENTER")
+        return
+    if change == "send":
+        root.find(".//window[@type='TYPE_INPUT_METHOD']/hierarchy/node").set("content-desc", "发送")
+    elif change == "query":
+        root.find(".//window[@type='TYPE_APPLICATION']/hierarchy/node").set("text", "其他内容")
+    else:
+        runtime.search_editor_snapshot.return_value = (
+            ("search", None, b"def") if change == "connection" else (change, None, b"abc"))
+    with pytest.raises(DeviceError, match="已改变"):
+        send()
+    assert all(c.args == DUMP_WINDOWS for c in runtime.adb.command.call_args_list)
 
 
 @pytest.mark.parametrize(("key_class", "key_id"), [

@@ -101,7 +101,7 @@ def test_dec4_search_with_unavailable_form_reviewer(tmp_path, monkeypatch, repor
         raise ModelError("合成的搜索表单审查服务故障")
 
     def after_step(step):
-        if switch_after_paste and step["status"] == "executing" and step.get("observation") == "点击搜索按钮":
+        if switch_after_paste and step["status"] == "executing" and step.get("operation") == "点击搜索按钮":
             device.report = device.report.replace(b"StartedInputConnection active 459b", b"StartedInputConnection active 4abc")
 
     guard.review.side_effect = review
@@ -203,7 +203,7 @@ def test_dashboard_finds_search_receiver_behind_an_opaque_keyboard(tmp_path, mon
 
     def after_step(step):
         nonlocal covered_point
-        if field == "button covered before tap" and step.get("observation") == "点击搜索按钮" and step["status"] == "executing":
+        if field == "button covered before tap" and step.get("operation") == "点击搜索按钮" and step["status"] == "executing":
             covered_point = True
 
     def review(screen, candidate, request, timeout):

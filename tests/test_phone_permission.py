@@ -15,7 +15,7 @@ from perception.screenshot import Screenshot
 from phone_agent.control import ChatControl, ChatHalted
 from phone_agent.permission import DISMISS_REVIEW, dismiss_optional_notification
 from phone_agent.reflection import APP_REVIEW
-from settings import Limits
+from core.settings import Limits
 from test_phone_app_open import APP, COMPOUND_GOAL, AppDevice, PACKAGE, compound_planner, exercise, pre_review
 from test_phone_chat_runtime import guard_verdict, make_decision
 from test_phone_reflection import reply as app_review

@@ -1,0 +1,67 @@
+app:
+  name: "BrownDust2"
+  package: com.neowizgames.game.browndust2
+
+tasks:
+  - id: mail_reward
+    prompt: prompts/mail_reward.md
+    goal: >-
+      在主页点击右上角的信封按钮进入普通邮箱，有可免费领取的物品时点击右下角的“全部领取”。
+      当前可能位于格鲁菲餐厅，可使用清晰的主页或返回菜单按钮导航。
+      不控制角色移动，不处理餐厅经营、商店、抽卡或其他任务，不删除邮件。
+      若当前截图明确显示没有可领取的邮件奖励，则完成；找不到可靠入口或出现风险页面则停止。
+    allow_natural_stamina: false
+    aliases:
+      - 邮箱物品领取
+      - 领取邮箱奖励
+      - 领取邮件奖励
+      - 帮我领取邮箱奖励
+      - 帮我领取邮件奖励
+      - 领取棕色尘埃2邮件奖励
+    workflow:
+      id: browndust2-mail-v1
+      perception:
+        id: browndust2-mail-pages-v1
+        resource: apps/browndust2/resources/detectors/mail-ui/pages.yaml
+
+  - id: start_game
+    mode: startup
+    prompt: prompts/start_game.md
+    goal: 启动棕色尘埃2，在标题页点击 TOUCH TO START 进入游戏，返回大厅并确认大厅可见。
+    explicit_only: true
+    aliases:
+      - 开始游戏
+      - 启动棕色尘埃2
+    workflow:
+      id: browndust2-start-game-v1
+      perception:
+        id: browndust2-startup-ocr-v1
+
+blocked_regions: []
+
+autonomous:
+  id: autonomous_request
+  mode: autonomous
+  prompt: prompts/autonomous.md
+  goal: 按本轮显式自然语言目标自主规划并验证完成，资源权限以任务合同为准。
+  allow_natural_stamina: false
+  aliases:
+    - 自主执行任务
+  allowed_capabilities:
+    - free_gacha
+  capability_limits:
+    - capability: free_gacha
+      maximum: 10
+  workflow:
+    id: browndust2-free-draw-v1
+    perception:
+      id: browndust2-gacha-ocr-v1
+    parameters:
+      goals:
+        - 每日免费抽卡
+        - 完成每日免费抽卡
+        - 帮我完成每日免费抽卡
+      batch_goals:
+        - 抽取所有免费卡池
+        - 完成所有每日免费抽卡
+        - 帮我完成今日所有可确认的每日免费抽卡，只用免费次数，不消耗钻石、抽卡券或现金；无法确认费用或覆盖范围时停止

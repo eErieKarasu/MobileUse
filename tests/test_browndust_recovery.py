@@ -3,9 +3,9 @@ from copy import deepcopy
 
 import pytest
 
-from games.browndust2.gacha_batch import BATCH_CONFIRM, BATCH_RESULT, BatchGachaObserver
-from games.browndust2.gacha_perception import CONFIRM_FREE, UNVERIFIED_CONFIRMATION
-from games.browndust2.gacha_recovery import RecoveryNavigator
+from app_automation.apps.browndust2.gacha_batch import BATCH_CONFIRM, BATCH_RESULT, BatchGachaObserver
+from app_automation.apps.browndust2.gacha_perception import CONFIRM_FREE, UNVERIFIED_CONFIRMATION
+from app_automation.apps.browndust2.gacha_recovery import RecoveryNavigator
 from perception.observation import FrameInfo, ScreenObservation
 from tasks.workflow import WorkflowViolation
 from test_browndust_batch_gacha import BatchUI, LifecycleUI, run

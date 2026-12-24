@@ -7,15 +7,15 @@ from uuid import uuid4
 import pytest
 from PIL import Image
 
-import main
-from games.base import load_game
-from games.browndust2.autonomy import AutonomousRequest
-from games.browndust2.start_game import StartGameWorkflow
-from games.browndust2.start_game_lobby import LOBBY, StartGameObserver
+from cli import main
+from app_automation.config import load_game
+from app_automation.apps.browndust2.autonomy import AutonomousRequest
+from app_automation.apps.browndust2.start_game import StartGameWorkflow
+from app_automation.apps.browndust2.start_game_lobby import LOBBY, StartGameObserver
 from mobile.device import MobileRuntime
 from perception.screenshot import Screenshot
 from runtime.runlog import LAUNCH_ID_ENV
-from settings import Limits, Settings
+from core.settings import Limits, Settings
 from tasks.runner import run_tasks
 from tasks.skills import PROJECT_ROOT, prepare_tasks
 from tasks.workflow import WorkflowViolation
@@ -29,9 +29,9 @@ def batch_goal():
 
 
 def start(tmp_path, monkeypatch, ui, then=None, *, dry_run=False):
-    monkeypatch.setattr("games.browndust2.gacha.RapidOcrTextBackend", lambda: ui)
+    monkeypatch.setattr("app_automation.apps.browndust2.gacha.RapidOcrTextBackend", lambda: ui)
     return run_tasks(ui, None, None, Settings(limits=Limits(settle_seconds=0)),
-                     load_game(PROJECT_ROOT / "games", "browndust2"), "browndust2",
+                     load_game(PROJECT_ROOT / "apps", "browndust2"), "browndust2",
                      tmp_path, task_id="开始游戏", then_request=then, dry_run=dry_run)
 
 
@@ -126,7 +126,7 @@ def test_reordered_cli_queue_runs_draw_before_startup(tmp_path, monkeypatch, cap
     monkeypatch.setattr(main, "ADB", lambda *args: SimpleNamespace(connect=lambda: None))
     monkeypatch.setattr(main, "MobileRuntime", lambda adb: ui)
     monkeypatch.setattr(main, "RemoteVisionModel", lambda *args: pytest.fail("Unexpected model call"))
-    monkeypatch.setattr("games.browndust2.gacha.RapidOcrTextBackend", lambda: ui)
+    monkeypatch.setattr("app_automation.apps.browndust2.gacha.RapidOcrTextBackend", lambda: ui)
     config = tmp_path / "config.yaml"
     config.write_text("logs_dir: records\nlimits: {settle_seconds: 0}\n")
 
@@ -242,7 +242,7 @@ def test_return_home_uses_the_exploration_toolbar_without_arena_text_or_movement
     observer = StartGameObserver(ui)
     workflow = StartGameWorkflow(observer)
     image = Image.new("RGB", (1904, 3040), "#303848")
-    resources = PROJECT_ROOT / "games/browndust2/resources/startup"
+    resources = PROJECT_ROOT / "apps/browndust2/resources/startup"
 
     def observe():
         stream = BytesIO()
@@ -360,7 +360,7 @@ def test_pending_draw_preserves_device_and_never_starts_second_task(tmp_path, mo
 
 
 def test_explicit_startup_preserves_default_tasks_and_cli_authorization(monkeypatch, capsys):
-    game = load_game(PROJECT_ROOT / "games", "browndust2")
+    game = load_game(PROJECT_ROOT / "apps", "browndust2")
     assert [task.id for task, _ in prepare_tasks(game, "browndust2")] == ["mail_reward"]
     monkeypatch.setattr(main, "ADB", lambda *args: pytest.fail("skill display must not access devices"))
     args = ["run", "browndust2", "--task", "start_game", "--then-goal", "抽取所有免费卡池", "--show-skill"]
@@ -388,7 +388,7 @@ def test_mail_sequence_resolves_selected_tasks_before_device_access(monkeypatch,
     expected = (["start_game"] if startup else []) + ["mail_reward"] + (["autonomous_request"] if draw else [])
     assert [entry["task_id"] for entry in shown] == expected
     mail = next(entry for entry in shown if entry["task_id"] == "mail_reward")
-    assert mail["autonomous_contract"] is None and mail["skill"]["name"] == "browndust2-mail-reward"
+    assert mail["autonomous_contract"] is None and mail["skill"]["name"] == "browndust2:mail_reward"
 
 
 @pytest.mark.parametrize("selection", [

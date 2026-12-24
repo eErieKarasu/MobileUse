@@ -3,10 +3,10 @@ import json
 import httpx
 import pytest
 
-from agent.model import RemoteVisionModel
-from demo import make_decision, make_screen, safe_guard
+from models.remote import RemoteVisionModel
+from cli.demo import make_decision, make_screen, safe_guard
 from mobile.coordinates import convert_coordinates
-from settings import ModelSettings
+from core.settings import ModelSettings
 
 
 def test_normalized_center_maps_to_actual_pixels():

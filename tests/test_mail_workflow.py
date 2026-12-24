@@ -8,17 +8,18 @@ import pytest
 import yaml
 from PIL import Image, ImageDraw
 
-from agent.model import Reply
-from demo import safe_guard
-from games.base import load_game
+from app_automation.apps.browndust2.mail import MailWorkflow
+from app_automation.config import load_game
+from cli.demo import safe_guard
+from core.settings import Limits, Settings
 from mobile.adb import DeviceError
+from models.base import Reply
 from perception.pages import PageRecognizer
-from perception.template_observer import TemplatePageObserver
 from perception.screenshot import Screenshot
-from settings import Limits, Settings
-from tasks.mail import MailWorkflow, WorkflowViolation
+from perception.template_observer import TemplatePageObserver
 from tasks.runner import run_tasks
 from tasks.skills import PROJECT_ROOT
+from tasks.workflow import WorkflowViolation
 
 
 def screenshot(image):
@@ -62,17 +63,12 @@ def mail_fixture(tmp_path):
     (assets / "detector.yaml").write_text(json.dumps({"templates": templates}))
     manifest = assets / "pages.yaml"
     manifest.write_text(json.dumps({"width": 400, "height": 600, "detector": "detector.yaml", "pages": pages}))
-    for skill in ("browndust2-mail-reward", "browndust2-start-game"):
-        shutil.copytree(PROJECT_ROOT / "skills" / skill, root / "skills" / skill,
-                        ignore=shutil.ignore_patterns("__pycache__"))
-    binding = root / "skills/browndust2-mail-reward/runtime.yaml"
-    data = yaml.safe_load(binding.read_text())
-    data["workflow"]["perception"]["resource"] = "assets/mail/pages.yaml"
-    binding.write_text(yaml.safe_dump(data, allow_unicode=True))
-    game_dir = root / "games/browndust2"
-    game_dir.mkdir(parents=True)
-    shutil.copyfile(PROJECT_ROOT / "games/browndust2/config.yaml", game_dir / "config.yaml")
-    lobby = Path("games/browndust2/resources/detectors/mail-lobby")
+    app_dir = root / "apps/browndust2"
+    shutil.copytree(PROJECT_ROOT / "apps/browndust2/prompts", app_dir / "prompts")
+    data = yaml.safe_load((PROJECT_ROOT / "apps/browndust2/app.yaml").read_text())
+    data["tasks"][0]["workflow"]["perception"]["resource"] = "assets/mail/pages.yaml"
+    (app_dir / "app.yaml").write_text(yaml.safe_dump(data, allow_unicode=True))
+    lobby = Path("apps/browndust2/resources/detectors/mail-lobby")
     shutil.copytree(PROJECT_ROOT / lobby, root / lobby)
     screens["unknown"] = screenshot(Image.new("RGB", (400, 600), "black"))
     return root, manifest, screens
@@ -184,7 +180,7 @@ def run_local(mail_fixture, tmp_path, *, pages=None, guard=None, device=None, **
     device = device or ReplayRuntime(screens, pages or ["home", "mail_available", "reward", "mail_empty"])
     guard = guard or GuardOnly()
     settings = Settings(limits=Limits(settle_seconds=0, max_replans=0))
-    result = run_tasks(device, guard, guard, settings, load_game(root / "games", "browndust2"),
+    result = run_tasks(device, guard, guard, settings, load_game(root / "apps", "browndust2"),
                        "browndust2", tmp_path / "logs", project_root=root, local_workflow=True, **kwargs)[0]
     return result, device, guard
 
@@ -243,7 +239,7 @@ def test_unknown_input_outcome_does_not_replay_or_advance(mail_fixture, tmp_path
     assert result["workflow"]["unknown_input"]["node"] == "claim-mail"
 
 
-@pytest.mark.parametrize("resource", ["assets/mail/pages.yaml", "games/browndust2/resources/detectors/mail-lobby/envelope.png"])
+@pytest.mark.parametrize("resource", ["assets/mail/pages.yaml", "apps/browndust2/resources/detectors/mail-lobby/envelope.png"])
 def test_missing_workflow_resource_fails_before_runtime(mail_fixture, tmp_path, resource):
     (mail_fixture[0] / resource).unlink()
     with pytest.raises(ValueError, match="page resource"):
@@ -253,7 +249,7 @@ def test_missing_workflow_resource_fails_before_runtime(mail_fixture, tmp_path, 
 
 @pytest.mark.parametrize("start,expected_remote", [("mail_empty", 0), ("mail_available", 1)])
 def test_cli_defers_credentials_until_a_fixed_action_needs_review(mail_fixture, monkeypatch, start, expected_remote):
-    import main
+    from cli import main
 
     root, _, screens = mail_fixture
     config = root / "config.yaml"

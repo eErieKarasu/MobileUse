@@ -15,7 +15,7 @@ import sys
 from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "src"))
 
 from mobile.adb import DeviceError
 from mobile.device import MobileRuntime, PACKAGE_RE
@@ -51,9 +51,8 @@ class DesktopStartDevice(MobileRuntime):
 
 
 def source_manifest():
-    files = [ROOT / "main.py", ROOT / "settings.py", ROOT / "composition.py"]
-    for name in ("agent", "models", "safety", "cli", "core", "runtime", "mobile", "perception",
-                 "tasks", "games", "skills", "scripts", "tests"):
+    files = [ROOT / "main.py"]
+    for name in ("src", "apps", "scripts", "tests"):
         files.extend(path for path in (ROOT / name).rglob("*")
                      if path.is_file() and path.suffix in {".py", ".yaml", ".png", ".md"})
     return {str(path.relative_to(ROOT)): hashlib.sha256(path.read_bytes()).hexdigest()
@@ -122,7 +121,7 @@ def main():
     from app_automation.config import load_game
     from app_automation.apps.browndust2.autonomy import AutonomousRequest
     from mobile.adb import ADB
-    from settings import Limits, Settings
+    from core.settings import Limits, Settings
     from tasks.runner import run_tasks
 
     before = source_manifest()

@@ -16,7 +16,7 @@ from phone_agent.search_diagnostics import ANDROID_COLOR, ENTRY_CANDIDATE_COLOR,
 from phone_agent.search_visual import SEARCH_FOCUS_REVIEW
 from phone_agent.steps import TurnSteps
 from phone_agent.verification import result_candidate
-from settings import ModelSettings
+from core.settings import ModelSettings
 
 
 def screen_for(image):
@@ -139,68 +139,48 @@ def test_archive_preserves_native_focus_evidence_without_inventing_a_visual_box(
     assert manifest["vision_raw_bounds"] is manifest["vision_mapped_bounds"] is None
 
 
-@pytest.mark.parametrize(("failure", "code", "sent"), [
-    ("timeout", "review_timeout", True), ("invalid", "invalid_review", True), ("denied", "review_rejected", True),
-    ("capture", "review_capture_unavailable", False), ("dimensions", "review_dimensions_changed", False),
-    ("stale", "review_expired", True), ("interrupted", "review_interrupted", True),
+@pytest.mark.parametrize(("failure", "match"), [
+    ("window_changed", "窗口发生变化"),
+    ("stale", "超过有效时间"),
+    ("conflict", "其他操作"),
 ])
-def test_dashboard_keeps_actual_planner_and_only_the_invoked_review_frame_on_failed_entry(
-        tmp_path, monkeypatch, failure, code, sent):
+def test_dashboard_archives_planner_frame_on_rejected_entry(tmp_path, monkeypatch, failure, match):
     from dataclasses import replace
-    from models.base import ModelTimeout, Reply
-    from perception.screenshot import ScreenshotError
-    from phone_agent.control import ChatHalted
-    from test_phone_chat_runtime import guard_verdict
     from test_phone_search_acceptance import VisualEntry, entry_plan, start_dashboard
     from test_phone_ui_tree import button, tree
 
     phone, planner, guard = VisualEntry(), Mock(), Mock()
     planner.decide.return_value = entry_plan(tap_purpose="search_entry")
     make_frame = phone.search_bar_frame
-    if failure == "denied":
-        phone.read_ui_tree = lambda: tree(button("推荐", resource_id="entry_pill", bounds="[9,61][90,89]"))
 
-    def entry_frame(number):
-        if number == 2 and failure == "capture":
-            raise ScreenshotError("fixture could not capture review frame")
-        if number == 2 and failure == "dimensions":
-            return screen_for(Image.new("RGB", (100, 148), "ivory"))
-        frame = make_frame(number)
-        return replace(frame, captured_at=frame.captured_at - 200) if number == 2 and failure == "stale" else frame
+    if failure == "conflict":
+        phone.read_ui_tree = lambda: tree(button("关闭", resource_id="close_btn", bounds="[0,50][100,100]"))
+    elif failure == "window_changed":
+        # Launch proposal, skill proposal, entry localization, then entry dispatch.
+        windows = iter([b"win-1"] * 3 + [b"win-2"])
+        phone.foreground_window = lambda _: next(windows, b"win-2")
+    elif failure == "stale":
+        def stale_frame(number):
+            frame = make_frame(number)
+            return replace(frame, captured_at=frame.captured_at - 200)
+        phone.search_bar_frame = stale_frame
 
-    def review(screen, candidate, context, timeout):
-        assert context["_reference_screen"] is phone.entry_frames[0] and screen is phone.entry_frames[1]
-        if failure == "timeout":
-            raise ModelTimeout("fixture did not return", retryable=True)
-        if failure == "interrupted":
-            raise ChatHalted("fixture stopped while waiting for the entry reviewer")
-        if failure == "invalid":
-            return Reply("{}", 0, {})
-        return guard_verdict(False, "offline guard", allow=failure != "denied", target_safe=failure != "denied")
-
-    phone.search_bar_frame = entry_frame
-    guard.review.side_effect = review
+    guard.review.side_effect = lambda *args: pytest.fail("搜索入口派发前拦截不应调用复核模型")
     run = start_dashboard(tmp_path, monkeypatch, phone, planner, guard, lambda c, _: c.check(), 2)
-    run.finished.result(timeout=5)
-    assert not phone.calls and guard.review.call_count == int(sent)
+    result = run.finished.result(timeout=5)
+    assert result["status"] == "stopped" and not phone.calls
     root = tmp_path / "logs" / "phone-search"
     log, = root.glob("*.jsonl")
-    rows = map(json.loads, log.read_text().splitlines())
-    row, = (record for record in rows if record["stage"] == "SEARCH_ENTRY")
+    rows = [json.loads(line) for line in log.read_text().splitlines()]
+    entry_rows = [record for record in rows if record["stage"] == "SEARCH_ENTRY"]
+    assert entry_rows and match in entry_rows[0]["failure_reason"]
+    row = entry_rows[0]
     path = root / row["frame_manifest"]
     manifest = json.loads(path.read_text())
-    assert row["failure_reason"] == manifest["failure_reason"] == code and row["dispatch_point"] is None
+    assert row["review_outcome"] == "rejected" and "dispatch_point" not in row
     assert (path.parent / "model-input.png").read_bytes() == phone.entry_frames[0].png
-    reviewer = path.parent / "review.png"
-    assert reviewer.exists() is sent
-    if sent:
-        proposal = guard.review.call_args.args[1].move.args
-        assert row["review_candidate_point"] == manifest["review_candidate_point"] == [proposal.x, proposal.y]
-        if failure == "denied":
-            assert row["candidate_point"] != row["review_candidate_point"]
-        assert reviewer.read_bytes() == phone.entry_frames[1].png
-    else:
-        assert row["review_candidate_point"] is manifest["review_candidate_point"] is None
+    assert not (path.parent / "review.png").exists()
+    assert manifest["review_candidate_point"] is None
 
 
 @pytest.mark.parametrize(("stage", "reason", "with_images", "expected"), [

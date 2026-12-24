@@ -6,9 +6,9 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 import pytest
 
-from games.browndust2.gacha_christmas_poster import STARTUP_CHRISTMAS_PREORDER, identify_christmas_poster
-from games.browndust2.gacha_startup import StartupRecognizer
-from games.browndust2.start_game_lobby import LobbyStartupRecognizer
+from app_automation.apps.browndust2.gacha_christmas_poster import STARTUP_CHRISTMAS_PREORDER, identify_christmas_poster
+from app_automation.apps.browndust2.gacha_startup import StartupRecognizer
+from app_automation.apps.browndust2.start_game_lobby import LobbyStartupRecognizer
 from perception.observation import Evidence, FrameInfo
 from perception.screenshot import Screenshot
 from perception.text import TextSpan

@@ -10,7 +10,7 @@ from examples.generic_goal import MemoryObserver, MemoryUI, PACKAGE, build_proje
 from runtime.application import generic_adapter
 from runtime.checkpoint import CheckpointError, DurableState
 from runtime.session import GoalSession, SessionViolation
-from settings import Limits, Settings
+from core.settings import Limits, Settings
 from tasks.graph import GraphWorkflow, Node
 from tasks.registry import RuntimeRegistry
 from tasks.runner import run_tasks
@@ -122,11 +122,9 @@ def run_checkpoint_ui(tmp_path, *, fail_write=False, interrupt=False, fail_bind=
                 raise CheckpointError('Synthetic write failure')
         def close_runtime(self):
             events.append('close')
+    from tasks.workflow import ObserverBinding, WorkflowBinding
     game = build_project(tmp_path)
-    path = tmp_path / 'skills/example-goal/runtime.yaml'
-    config = json.loads(path.read_text())
-    config['workflow'] = {'id': LocalWorkflow.id, 'perception': {'id': MemoryObserver.id}}
-    path.write_text(json.dumps(config))
+    game.autonomous.workflow = WorkflowBinding(id=LocalWorkflow.id, perception=ObserverBinding(id=MemoryObserver.id))
     registry = RuntimeRegistry()
     registry.register_observer(MemoryObserver.id, lambda *_: MemoryObserver(ui))
     registry.register_workflow(LocalWorkflow.id, {('preferences', PACKAGE, 'goal_request')}, LocalWorkflow)

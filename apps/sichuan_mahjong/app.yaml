@@ -1,0 +1,10 @@
+app:
+  name: 四川麻将投屏
+  package: desktop:projection
+
+tasks:
+  - id: advise
+    goal: 根据当前可见牌局给出人工操作建议。
+    aliases:
+      - 四川麻将建议
+      - 分析牌局

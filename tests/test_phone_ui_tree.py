@@ -211,6 +211,20 @@ def test_native_tab_structure_verifies_custom_tab_labels_without_a_name_allowlis
     assert "选中" in verify_ui_change(target, native_tabs(label, selected=True, sibling_selected=False), PKG)
 
 
+@pytest.mark.parametrize("resource, label, selected, role", [
+    ("filterOptions", "仅可借阅", "true", "select"),
+    ("filterOptions", "仅可借阅", "false", None),
+    ("payment_filter", "保存银行卡", "true", None),
+    ("choices", "仅可借阅", "true", None),
+    ("sortOptions", "确认购买", "true", None),
+])
+def test_native_panel_needs_clear_role_and_selection(resource, label, selected, role):
+    group = view(resource_id=resource, bounds="[0,0][210,80]")
+    group.extend([button(label), button("全部", selected=selected, bounds="[110,10][205,70]")])
+    target = bind_tap(tree(group), PKG, label)
+    assert target.role == role and not target.locally_actionable
+
+
 @pytest.mark.parametrize(("label", "options"), [
     ("随手记", {"kind": "android.widget.LinearLayout"}), ("随手记", {"nested": True}),
     ("随手记", {"sibling_selected": False}), ("立即支付", {}), ("发布笔记", {}), ("授权登录", {}),

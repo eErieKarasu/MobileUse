@@ -11,11 +11,11 @@ from urllib.error import HTTPError
 
 import pytest
 
-from dashboard.runs import RunRepository,RunNotFound
-from dashboard.batch_stages import batch_stages
-from dashboard.launcher import LaunchError
+from app_automation.runs import RunRepository,RunNotFound
+from app_automation.apps.browndust2.batch_stages import batch_stages
+from app_automation.launcher import LaunchError
 from dashboard.server import MonitorServer, monitor_logs_root
-from dashboard.catalog import task_bindings
+from app_automation.catalog import task_bindings
 from dashboard.device_status import DeviceStatusProbe
 from mobile.adb import ADB, DeviceError
 from runtime.runlog import RunLog
@@ -567,36 +567,30 @@ def test_launch_store_errors_return_public_json(server):
 def test_catalog_reads_bound_game_goals_and_budget_without_exporting_instructions(tmp_path):
     import yaml
     root = Path(__file__).resolve().parents[1]
-    game_config = Path('games/browndust2/config.yaml')
-    (tmp_path / game_config.parent).mkdir(parents=True)
-    shutil.copyfile(root / game_config, tmp_path / game_config)
-    mail_pages = Path('games/browndust2/resources/detectors/mail-ui/pages.yaml')
+    app_dir = Path('apps/browndust2')
+    shutil.copytree(root / app_dir / 'prompts', tmp_path / app_dir / 'prompts')
+    shutil.copyfile(root / app_dir / 'app.yaml', tmp_path / app_dir / 'app.yaml')
+    mail_pages = Path('apps/browndust2/resources/detectors/mail-ui/pages.yaml')
     (tmp_path / mail_pages.parent).mkdir(parents=True)
     shutil.copyfile(root / mail_pages, tmp_path / mail_pages)
-    game = yaml.safe_load((root / game_config).read_text())
-    for skill in [game['autonomous']['skill'], *(task['skill'] for task in game['tasks'])]:
-        folder = Path('skills') / skill
-        (tmp_path / folder).mkdir(parents=True)
-        for name in ('runtime.yaml', 'SKILL.md'):
-            shutil.copyfile(root / folder / name, tmp_path / folder / name)
-    manifest = tmp_path / 'skills/browndust2-autonomous/runtime.yaml'
+    manifest = tmp_path / app_dir / 'app.yaml'
     data = yaml.safe_load(manifest.read_text())
-    data['workflow']['parameters']['batch_goals'] = ['新的免费批量目标']
-    data['capability_limits'][0]['maximum'] = 7
-    manifest.write_text(yaml.safe_dump(data))
+    data['autonomous']['workflow']['parameters']['batch_goals'] = ['新的免费批量目标']
+    data['autonomous']['capability_limits'][0]['maximum'] = 7
+    manifest.write_text(yaml.safe_dump(data, allow_unicode=True))
     bindings = task_bindings(tmp_path)
     batch = next(binding for binding in bindings if binding['kind'] == 'batch')
     single = next(binding for binding in bindings if binding['kind'] == 'single')
     mail = next(binding for binding in bindings if binding['task_id'] == 'mail_reward')
     assert batch['goals'] == ['新的免费批量目标'] and batch['max_draws'] == 7
-    assert single['goals'] == data['workflow']['parameters']['goals']
+    assert single['goals'] == data['autonomous']['workflow']['parameters']['goals']
     assert mail['kind'] == 'task' and mail['task_id'] == 'mail_reward'
     assert batch['selection_id'] == 'daily_free_draw'
     assert mail['selection_id'] == 'mail_reward' and mail['title'] == '邮箱物品领取'
     assert 'selection_id' not in single
     assert 'instructions' not in batch and 'package' not in batch
-    data['package'] = 'com.example.other'
-    manifest.write_text(yaml.safe_dump(data))
+    data['app']['package'] = 'com.example.other'
+    manifest.write_text(yaml.safe_dump(data, allow_unicode=True))
     assert [binding['kind'] for binding in task_bindings(tmp_path)] == ['unavailable']
 
 
@@ -634,7 +628,7 @@ def test_two_sse_clients_receive_committed_changes_and_reconnect_without_raw_tex
 
 
 def test_monitor_entry_does_not_load_credentials_or_device(monkeypatch,tmp_path):
-    import main
+    from cli import main
     def forbidden(*args,**kwargs):raise AssertionError('No device, credentials or model initialization')
     for name in ('load_dotenv','load_settings','RemoteVisionModel','ADB'):monkeypatch.setattr(main,name,forbidden)
     monkeypatch.setattr('dashboard.server.serve',lambda *args,**kwargs:None)

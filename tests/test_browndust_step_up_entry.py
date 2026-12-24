@@ -7,7 +7,7 @@ from pathlib import Path
 from PIL import Image
 import pytest
 
-from games.browndust2.gacha_batch import CATEGORY_PAGE, BatchFreeDrawWorkflow, BatchGachaObserver
+from app_automation.apps.browndust2.gacha_batch import CATEGORY_PAGE, BatchFreeDrawWorkflow, BatchGachaObserver
 from perception.observation import FrameInfo
 from perception.screenshot import Screenshot
 from perception.text import TextResult, TextSpan

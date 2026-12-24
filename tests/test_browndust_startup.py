@@ -5,7 +5,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 import pytest
 
-from games.browndust2.gacha_startup import (
+from app_automation.apps.browndust2.gacha_startup import (
     STARTUP_ENTRIES, STARTUP_LOADING, STARTUP_LOGIN_BONUS, STARTUP_LOGIN_CASINO,
     STARTUP_LOGIN_MOVE, STARTUP_NOTICE, STARTUP_TITLE, STARTUP_WORLD,
     STARTUP_PREORDER, STARTUP_UPDATE_REQUIRED, STARTUP_DOWNLOAD_REQUIRED, STARTUP_DOWNLOADING,
@@ -18,7 +18,7 @@ from tasks.graph import GraphWorkflow, PendingTransition
 from tasks.workflow import ActionEffect
 
 ROOT = Path(__file__).resolve().parents[1]
-RESOURCES = ROOT / "games/browndust2/resources/startup"
+RESOURCES = ROOT / "apps/browndust2/resources/startup"
 
 
 @pytest.fixture(scope="module")
@@ -151,7 +151,7 @@ def test_startup_graph_does_not_repeat_enter_while_loading(recognizer):
 
 
 def test_visible_named_popup_remains_pending_when_its_art_changes(recognizer):
-    from games.browndust2.start_game import StartGameWorkflow
+    from app_automation.apps.browndust2.start_game import StartGameWorkflow
 
     flow = StartGameWorkflow(recognizer)
     screen, spans = make_screen("bonus")
@@ -203,9 +203,9 @@ def test_recorded_startup_evidence_replays(recognizer, filename, kind):
         ("正在下载", 1., (198,2827,358,2873)), ("38.65%", .5, (1541,2831,1697,2878))]),
 ])
 def test_update_and_download_replay_has_no_input(recognizer, run, number, expected, action, readings):
-    from games.browndust2.gacha_batch import BatchFreeDrawWorkflow
-    from games.browndust2.gacha_recovery import RecoveryNavigator
-    from games.browndust2.gacha_startup import STARTUP_WAIT_LIMIT
+    from app_automation.apps.browndust2.gacha_batch import BatchFreeDrawWorkflow
+    from app_automation.apps.browndust2.gacha_recovery import RecoveryNavigator
+    from app_automation.apps.browndust2.gacha_startup import STARTUP_WAIT_LIMIT
 
     screen, _ = make_screen("title")
     spans = [TextSpan(text=text, score=score, bounds=Box(left=x, top=y, right=r, bottom=b))
@@ -239,7 +239,7 @@ def test_partial_download_and_title_behind_unrecognized_dialog_do_not_authorize_
 
 
 def test_title_on_last_recheck_resets_backoff_and_keeps_pending_navigation(recognizer):
-    from games.browndust2.gacha_batch import BatchFreeDrawWorkflow, BatchGachaObserver
+    from app_automation.apps.browndust2.gacha_batch import BatchFreeDrawWorkflow, BatchGachaObserver
     from test_browndust_batch_gacha import BatchUI
 
     ui = BatchUI()

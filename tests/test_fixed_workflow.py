@@ -13,7 +13,7 @@ from models.base import Reply
 from perception.observation import Evidence, FrameInfo, ScreenObservation, VisualElement
 from perception.screenshot import Screenshot
 from perception.types import Box
-from settings import Limits, Settings
+from core.settings import Limits, Settings
 from tasks.graph import GraphWorkflow, Node, ResourceStage, SwipeInTarget
 from tasks.registry import RuntimeRegistry
 from tasks.runner import run_tasks
@@ -120,16 +120,15 @@ class Guard:
 
 
 def run_fixed(root, ui, make_graph, *, resource=False, planner=None, **limit_overrides):
+    from tasks.workflow import ObserverBinding, WorkflowBinding
     game = build_project(root)
-    manifest = root / 'skills/example-goal/runtime.yaml'
-    data = json.loads(manifest.read_text())
-    data['workflow'] = {'id': 'fixed-test', 'perception': {'id': 'memory-ui'}}
+    game.autonomous.workflow = WorkflowBinding(id='fixed-test', perception=ObserverBinding(id='memory-ui'))
     contract = TaskContract(goal='Use the current fixture')
     if resource:
-        data.update(allowed_capabilities=['once'], capability_limits=[dict(capability='once', maximum=1)])
+        game.autonomous.allowed_capabilities = ['once']
+        game.autonomous.capability_limits = [CapabilityGrant(capability='once', maximum=1)]
         contract = TaskContract(goal=contract.goal, capabilities=[CapabilityGrant(capability='once', maximum=1)],
                                 resources=[ResourceLimit(resource='credits', maximum=1)])
-    manifest.write_text(json.dumps(data))
     registry = RuntimeRegistry()
     registry.register_observer('memory-ui', lambda binding, root: MemoryObserver(ui))
     registry.register_workflow('fixed-test', {('preferences', PACKAGE, 'goal_request')}, make_graph)

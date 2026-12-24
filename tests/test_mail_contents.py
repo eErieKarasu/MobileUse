@@ -5,15 +5,15 @@ import json
 from PIL import Image, ImageDraw
 import pytest
 
-from games.browndust2.mail import MailWorkflow
-from games.browndust2.mail_lobby import MailPageObserver
+from app_automation.apps.browndust2.mail import MailWorkflow
+from app_automation.apps.browndust2.mail_lobby import MailPageObserver
 from perception.pages import PageRecognizer
 from perception.screenshot import Screenshot
 from tasks.skills import PROJECT_ROOT
 from tasks.workflow import WorkflowViolation
 
 
-ASSETS = PROJECT_ROOT / "games/browndust2/resources/detectors/mail-ui"
+ASSETS = PROJECT_ROOT / "apps/browndust2/resources/detectors/mail-ui"
 FIXTURES = PROJECT_ROOT / "tests/fixtures/browndust2-mail"
 
 

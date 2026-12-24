@@ -12,16 +12,16 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-from agent.model import Reply
-from agent.schemas import Decision, TargetBounds
-from demo import safe_guard
+from models.base import Reply
+from core.schemas import Decision, TargetBounds
+from cli.demo import safe_guard
 from app_automation.config import load_game
 from perception.observation import Evidence, FrameInfo, ScreenObservation, VisualElement
 from perception.resources import resource_file
 from perception.replay import evaluate
 from perception.screenshot import Screenshot
 from perception.types import Box
-from settings import Limits, Settings
+from core.settings import Limits, Settings
 from tasks.registry import RuntimeRegistry
 from tasks.runner import run_tasks
 from tasks.skills import prepare_tasks, prepare_workflow_factories
@@ -163,17 +163,16 @@ def build(root: Path, *, size=(720, 400)) -> Path:
             "source": "Synthetic images and simulated accessibility records", "annotation_status": "reviewed",
             "reviewer": "fixture-definition", "note": "No real Android application or UI-tree collection"})
     (root / "ui-snapshots.json").write_text(json.dumps(snapshots))
-    skill = root / "skills/example-preferences"
-    skill.mkdir(parents=True)
-    (skill / "SKILL.md").write_text("---\nname: example-preferences\ndescription: Synthetic offline workflow\n---\n"
+    app = root / "apps/preferences"
+    (app / "prompts").mkdir(parents=True)
+    (app / "prompts/apply_setting.md").write_text(
         "Apply the synthetic setting, then verify Saved. Stop on overlays and unknown states.")
-    (skill / "runtime.yaml").write_text(json.dumps({"name": "example-preferences", "game_id": IDENTITY[0],
-        "package": PACKAGE, "task_id": IDENTITY[2], "aliases": ["应用演示设置"], "workflow": {
-            "id": "example-apply-setting-v1", "perception": {"id": "example-ui-snapshots-v1", "resource": "ui-snapshots.json"}}}))
-    game = root / "games/preferences"
-    game.mkdir(parents=True)
-    (game / "config.yaml").write_text(json.dumps({"game": {"name": "Offline preferences", "package": PACKAGE},
-        "tasks": [{"id": "apply_setting", "skill": "example-preferences", "goal": "Apply a synthetic setting and verify Saved"}]}))
+    (app / "app.yaml").write_text(json.dumps({"app": {"name": "Offline preferences", "package": PACKAGE},
+        "tasks": [{"id": "apply_setting", "prompt": "prompts/apply_setting.md",
+                   "goal": "Apply a synthetic setting and verify Saved",
+                   "aliases": ["应用演示设置"],
+                   "workflow": {"id": "example-apply-setting-v1",
+                                "perception": {"id": "example-ui-snapshots-v1", "resource": "ui-snapshots.json"}}}]}))
     dataset = root / "dataset.json"
     dataset.write_text(json.dumps({"version": 1, "name": "offline-preferences", "notes": "All evidence is synthetic", "samples": samples,
         "sequences": [{"id": "success", "frames": ["panel", "saved"], "actions": ["tap:apply", "finish:status"], "outcome": "applied"},

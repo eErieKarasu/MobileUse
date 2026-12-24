@@ -7,13 +7,14 @@ from uuid import uuid4
 
 import pytest
 
-from dashboard import device_hub, mirror
-from dashboard.chat import ChatManager
+from app_automation.runs import RunRepository
+from dashboard import device_hub
 from dashboard.device_hub import DeviceHub, DeviceSelectionError
-from dashboard.runs import RunRepository
 from dashboard.server import MonitorServer
 from mobile import adb as adb_module
 from mobile.adb import ADB, DeviceError
+from phone_agent.conversation import ChatManager
+from remote_mirror import sessions as mirror
 
 
 class TestBus:

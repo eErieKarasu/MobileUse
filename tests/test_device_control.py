@@ -5,11 +5,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from games.base import load_game
+from app_automation.config import load_game
+from core.settings import Settings
 from mobile import control
 from mobile.adb import DeviceError
 from mobile.device import MobileRuntime
-from settings import Settings
 from tasks import runner
 from tasks.skills import PROJECT_ROOT
 
@@ -18,6 +18,7 @@ def test_control_is_per_serial_across_processes_and_released_on_exit(tmp_path, m
     monkeypatch.setattr(control, "_lock_directory", lambda: tmp_path)
     child = """
 import os, sys
+sys.path.insert(0, 'src')
 from pathlib import Path
 from mobile import control
 control._lock_directory = lambda: Path(sys.argv[1])
@@ -47,7 +48,7 @@ def test_task_and_manual_input_use_same_lease_even_on_interrupt(tmp_path, monkey
     device = MobileRuntime(SimpleNamespace(serial=serial))
     closed = []
     observer = SimpleNamespace(close=lambda: closed.append(True))
-    game = load_game(PROJECT_ROOT / "games", "browndust2")
+    game = load_game(PROJECT_ROOT / "apps", "browndust2")
 
     def run():
         return runner.run_tasks(device, None, None, Settings(), game, "browndust2",

@@ -16,7 +16,7 @@ from scripts.accept_browndust_free import DesktopStartDevice, accepted, save_fin
 ])
 def test_y700_batch_result_receipt(category, progress, total):
     pytest.importorskip("rapidocr")
-    from games.browndust2.gacha_batch import BATCH_CONFIRM, BATCH_RESULT, BatchFreeDrawWorkflow, BatchGachaObserver
+    from app_automation.apps.browndust2.gacha_batch import BATCH_CONFIRM, BATCH_RESULT, BatchFreeDrawWorkflow, BatchGachaObserver
     from perception.rapid_text import RapidOcrTextBackend
     from perception.screenshot import Screenshot
     from tasks.graph import PendingTransition
@@ -116,10 +116,10 @@ def test_acceptance_proves_desktop_before_launch(tmp_path, monkeypatch, foregrou
 
 
 def test_fresh_acceptance_with_unsettled_draw_never_prepares_desktop(tmp_path, monkeypatch):
-    from games.base import load_game
-    from games.browndust2.autonomy import AutonomousRequest
+    from app_automation.config import load_game
+    from app_automation.apps.browndust2.autonomy import AutonomousRequest
     from scripts.accept_browndust_free import ROOT
-    from settings import Settings
+    from core.settings import Settings
     from tasks.runner import run_tasks
     from test_browndust_batch_gacha import BatchUI, run
 
@@ -136,7 +136,7 @@ def test_fresh_acceptance_with_unsettled_draw_never_prepares_desktop(tmp_path, m
     audit = {}
     device = DesktopStartDevice(SimpleNamespace(serial=ui.adb.serial, command=forbidden), tmp_path, audit)
     result, = run_tasks(
-        device, None, None, Settings(), load_game(ROOT / "games", "browndust2"), "browndust2", tmp_path,
+        device, None, None, Settings(), load_game(ROOT / "apps", "browndust2"), "browndust2", tmp_path,
         local_workflow=True, launch=True, require_fresh_workflow=True,
         autonomous_request=AutonomousRequest(goal="抽取所有免费卡池", allow_free_gacha=True, max_free_draws=10),
     )

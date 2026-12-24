@@ -155,20 +155,20 @@ def test_dashboard_search_field_incident(tmp_path, monkeypatch, condition):
     assert execution["goal"] == GOAL
     steps = execution["steps"]
     taps = [row for row in steps if row["action"] == "tap"]
-    assert [row["status"] for row in taps] == ["skipped", "executed"]
-    assert any(term in taps[0]["evidence"] for term in ("过期", "有效时间", "超时"))
-    assert len(device.entry_frames) == 4 and entry_reviews == device.entry_frames[1::2]
-    assert planner.decide.call_count == 2
+    assert [row["status"] for row in taps] == ["executed"]
+    assert len(device.entry_frames) == 1 and not entry_reviews
+    assert planner.decide.call_count == 1
     if success:
         assert [call.args[2]["_model_binding"] for call in guard.review.call_args_list] == [
-            PHONE_MODEL, PHONE_MODEL, SEARCH_FOCUS_REVIEW, SEARCH_FOCUS_REVIEW, GOAL_REVIEW,
+            SEARCH_FOCUS_REVIEW, SEARCH_FOCUS_REVIEW, GOAL_REVIEW,
         ]
     assert device.calls == (["entry", "text", "submit"] if success else ["entry"])
     assert not device.held
     form = steps[-1]
     assert form["action"] == "search" and form["status"] == ("verified" if success else "unverified")
     attempts = form["attempts"]
-    assert all(set(row) == {"reason", "elapsed_ms"} and type(row["elapsed_ms"]) is int
+    assert all(set(row) == {"reason", "elapsed_ms", "slot"} and row["slot"] in {"input", "submit"}
+               and type(row["elapsed_ms"]) is int
                and row["elapsed_ms"] >= 0 for row in attempts)
     assert attempts[0]["elapsed_ms"] >= 250
     assert "焦点" in attempts[0]["reason"] and "未确认" in attempts[0]["reason"]
@@ -322,7 +322,7 @@ def test_dashboard_weread_custom_keyboard_search(tmp_path, monkeypatch, conditio
                            field_value=value, keyboard_bounds=FLOATING_KEYBOARD.model_dump() if visible_key else None, **action)
 
     def after_step(step):
-        if step["status"] == "executing" and step.get("observation") == "点击搜索按钮":
+        if step["status"] == "executing" and step.get("operation") == "点击搜索按钮":
             if condition == "keyboard disappears":
                 device.keyboard_visible = False
             if condition == "action becomes send":
@@ -333,7 +333,7 @@ def test_dashboard_weread_custom_keyboard_search(tmp_path, monkeypatch, conditio
     planner, guard = Mock(), Mock()
     guard.review.side_effect = review
     replay = start_dashboard(tmp_path, monkeypatch, device, planner, guard, lambda control, _: control.check(), 3,
-                             goal=f"搜索{query}。", after_step=after_step)
+                             goal=f"搜索{query}。", query=query, after_step=after_step)
     result = replay.finished.result(timeout=8)
     success = condition in {"visible", "mixed visibility"}
     assert result["status"] == ("completed" if success else "stopped"), result.get("reason")
@@ -384,7 +384,7 @@ def test_dashboard_landscape_search_with_late_floating_keyboard(tmp_path, monkey
 
     def advance(control, seconds):
         control.check()
-        if seconds > 0 and observed == ["entry", "await keyboard"]:
+        if seconds > 0 and observed == ["await keyboard"]:
             device.keyboard_visible = device.focused = True
 
     guard.review.side_effect = review
@@ -392,7 +392,7 @@ def test_dashboard_landscape_search_with_late_floating_keyboard(tmp_path, monkey
     assert replay.finished.result(timeout=8)["status"] == "completed"
     steps = await_status(replay.chat, "completed")["execution"]["steps"]
     planner.decide.assert_called_once()
-    assert observed == ["entry", "await keyboard", "placeholder", "readback", "results"]
+    assert observed == ["await keyboard", "placeholder", "readback", "results"]
     assert device.calls == [("launch", PKG), "entry", "text", "submit"] and not device.held
     assert [row["action"] for row in steps] == ["launch_app", "tap", "search"]
     assert steps[-1]["status"] == "verified" and steps[-1]["receipts"] == ["输入搜索词", "点击搜索按钮"]
@@ -479,7 +479,7 @@ def test_dashboard_uses_bound_multiline_editor_for_post_paste_readback(tmp_path,
 
     def after_step(step):
         nonlocal submit_pending
-        if step["status"] == "executing" and step.get("observation") == "点击搜索按钮":
+        if step["status"] == "executing" and step.get("operation") == "点击搜索按钮":
             submit_pending = True
 
     device.read_ui_tree = read_tree
@@ -538,7 +538,7 @@ def test_dashboard_uses_field_ocr_for_unreadable_native_value(tmp_path, monkeypa
 
     def after_step(step):
         if (reading == "changed before tap" and step["status"] == "executing"
-                and step.get("observation") == "点击搜索按钮"):
+                and step.get("operation") == "点击搜索按钮"):
             device.value = QUERY + "女"
 
     def review(screen, candidate, request, timeout):
@@ -755,7 +755,7 @@ def test_dashboard_search_with_label_in_accessibility_text(tmp_path, monkeypatch
 
     def after_step(step):
         nonlocal submit_pending
-        if step["status"] == "executing" and step.get("observation") == "点击搜索按钮":
+        if step["status"] == "executing" and step.get("operation") == "点击搜索按钮":
             submit_pending = True
 
     def prepare(serial):
@@ -826,14 +826,14 @@ def test_native_search_field_already_reporting_a_label_shaped_query(tmp_path, mo
 
     def after_step(step):
         if (condition == "changed before tap" and step["status"] == "executing"
-                and step.get("observation") == "点击搜索按钮"):
+                and step.get("operation") == "点击搜索按钮"):
             device.value = "鲜花"  # The field's glyphs change while the native report and button stay put.
 
     device.read_ui_tree = read_tree
     device.tap_ui_target = device.tap = submit
     guard.review.side_effect = review
     replay = start_dashboard(tmp_path, monkeypatch, device, planner, guard, lambda control, _: control.check(), 3,
-                             goal=f"搜索“{query}”", prepare_search_replacement=prepare, after_step=after_step)
+                             goal=f"搜索“{query}”", query=query, prepare_search_replacement=prepare, after_step=after_step)
     result = replay.finished.result(timeout=8)
     if condition == "changed before tap":
         assert device.value == "鲜花" and submitted == []
@@ -911,7 +911,7 @@ def test_dashboard_replaces_only_in_the_bound_search_field(tmp_path, monkeypatch
 
     def after_step(step):
         if (condition == "receiver changed" and step["status"] == "executing"
-                and step.get("observation") == "全选并粘贴搜索词"):
+                and step.get("operation") == "全选并粘贴搜索词"):
             device.read_ui_tree = lambda: tree(editor("PRIVATE", hint="写评论", bounds="[53,51][1168,102]"))
 
     guard.review.side_effect = review

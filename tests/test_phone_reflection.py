@@ -9,7 +9,7 @@ from pydantic import ValidationError
 
 from models.base import Reply
 from phone_agent.reflection import APP_REVIEW, AppReview, reflect_app_open
-from settings import Limits
+from core.settings import Limits
 
 
 PACKAGE = "example.player"

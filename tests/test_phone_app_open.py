@@ -14,7 +14,7 @@ from perception.screenshot import Screenshot
 from phone_agent.loop import ChatControl, ChatHalted, PhoneChat
 from phone_agent.reflection import APP_REVIEW
 from runtime.policy import SafetyViolation
-from settings import Limits, SafetySettings, Settings
+from core.settings import Limits, SafetySettings, Settings
 from tasks.runner import run_tasks
 from test_phone_chat_runtime import Device, frame, guard_verdict, make_decision
 from test_phone_reflection import reply as app_review
@@ -224,7 +224,7 @@ def test_loading_rechecks_the_app_in_place_without_relaunch():
     guard = Mock(side_effect=[pre_review(), app_review("loading", reason="当前是启动图。"), app_review("ready"),
                               guard_verdict(True, "当前页面可见。")])
     assert exercise(device, guard, steps, goal=COMPOUND_GOAL, planner=compound_planner())["status"] == "completed"
-    assert device.calls == [("launch", PACKAGE)] and guard.call_count == 4
+    assert device.calls == [("launch", PACKAGE)] and guard.call_count == 3
     assert sum(call.args[2]["_model_binding"] is APP_REVIEW for call in guard.call_args_list) == 2
     assert {s["number"] for s in steps if s["action"] == "launch_app"} == {1} and steps[-1]["status"] == "verified"
 
@@ -465,8 +465,16 @@ def test_unresolved_or_ambiguous_standalone_app_does_not_guess_a_target(ambiguou
     device, steps = AppDevice(resolved=None, initial=PACKAGE), []
     if ambiguous:
         device.resolve_launchable_app = Mock(side_effect=AmbiguousApp("private catalog output"))
+    planner = Mock(supports_text_planning=True)
+    planner.decide.return_value = SimpleNamespace(raw=json.dumps({"step": {
+        "move": {"action": "launch_app", "args": {"app_name": APP, "verification": "foreground"}},
+        "confidence": 1, "risks": [], "on_success": "finish"}}))
+    device.screenshot = Mock(side_effect=AssertionError("No visual guess"))
     with pytest.raises(ChatHalted) as stopped:
-        system_open(device, steps)
+        exercise(device, pytest.fail, steps, planner=planner)
+    assert planner.decide.call_count == int(not ambiguous)
+    if not ambiguous:
+        assert device.resolutions == [APP]
     assert APP in str(stopped.value) and "private catalog output" not in str(stopped.value)
     if ambiguous:
         assert "包名" in str(stopped.value)
@@ -505,7 +513,7 @@ def test_compound_request_continues_planning_after_successful_launch():
     result = exercise(device, guard, steps, goal=goal, planner=planner)
     assert result == {"status": "completed", "reason": "当前是发现页。"}
     assert planner.decide.call_count == 2 and device.calls == [("launch", PACKAGE)]
-    assert guard.call_count == 2
+    guard.assert_called_once()
     assert [(s["number"], s["action"]) for s in steps if s["status"] == "verified"] == [
         (1, "launch_app"), (2, "finish")]
 

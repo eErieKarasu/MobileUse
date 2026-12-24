@@ -19,7 +19,8 @@ def test_mirror_can_run_without_the_dashboard_or_automation_modules():
     script = """
 from pathlib import Path
 import sys
-for feature in ('dashboard', 'phone_agent', 'app_automation', 'games', 'tasks'):
+sys.path.insert(0, 'src')
+for feature in ('dashboard', 'phone_agent', 'app_automation', 'tasks'):
     sys.modules[feature] = None
 from remote_mirror.sessions import MirrorManager
 manager = MirrorManager(Path('unused.yaml'))
@@ -138,6 +139,7 @@ def test_open_negotiates_video_audio_then_control_and_frames_keep_pts(monkeypatc
     assert commands[0][:4] == ["/configured/adb", "-s", "selected-device", "shell"]
     assert "control=true" in commands[0] and "power_on=false" in commands[0]
     assert "max_size=1600" in commands[0]
+    assert {"video_bit_rate=8000000", "keep_active=false"} <= set(commands[0])
     assert "max_fps=60" in commands[0]
     assert {"audio=true", "audio_codec=raw", "audio_source=output"} <= set(commands[0])
     assert stream.audio_available
@@ -374,8 +376,9 @@ def test_unavailable_audio_leaves_video_and_control_connected(monkeypatch, heade
 
 def test_client_without_audio_opens_video_then_control(monkeypatch):
     adb, _, control, _, commands = start(monkeypatch, True, b"h264" + session(80, 100), audio=False)
-    stream = scrcpy.ScrcpyStream.open(adb, True, audio=False)
+    stream = scrcpy.ScrcpyStream.open(adb, True, audio=False, video_bit_rate=24_000_000, keep_active=True)
     try:
+        assert {"video_bit_rate=24000000", "keep_active=true", "power_on=false"} <= set(commands[0])
         assert "audio=false" in commands[0] and not stream.audio_available
         stream.back()
         assert control.sent

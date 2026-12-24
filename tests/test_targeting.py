@@ -17,7 +17,7 @@ from perception.types import Box
 from runtime.application import generic_adapter
 from runtime.recovery import RecoveryLedger,RecoveryRequired
 from runtime.targeting import unique_target,compare_target,corroborate_text,TargetingError
-from settings import ModelSettings,Settings,Limits
+from core.settings import ModelSettings,Settings,Limits
 from tasks.runner import run_tasks
 
 
@@ -206,8 +206,8 @@ def test_normalized_target_wire_bounds_are_enforced_by_the_output_schema(field):
 @pytest.mark.parametrize('scenario',['success','no_effect'])
 def test_semantic_resource_receipt_is_reviewed_before_the_next_input(tmp_path,scenario):
     from examples.autonomous_ui import SyntheticUI,ScriptedPlanningModel,ScriptedIndependentGuard
-    from games.browndust2.autonomy import AutonomousRequest
-    from games.base import load_game
+    from app_automation.apps.browndust2.autonomy import AutonomousRequest
+    from app_automation.config import load_game
     from tasks.skills import PROJECT_ROOT
     ui=SyntheticUI(scenario)
     class Planner(ScriptedPlanningModel):
@@ -227,7 +227,7 @@ def test_semantic_resource_receipt_is_reviewed_before_the_next_input(tmp_path,sc
             return Reply(json.dumps(dict(verdict=json.loads(reply.raw),target_location=location(c.bounds.model_dump(),
                 role='text' if decision.move.action=='finish' else 'button').model_dump())),0,{})
     result=run_tasks(ui,Planner(ui),Guard(ui),Settings(limits=Limits(settle_seconds=0)),
-        load_game(PROJECT_ROOT/'games','browndust2'),'browndust2',tmp_path/'logs',project_root=PROJECT_ROOT,
+        load_game(PROJECT_ROOT / 'apps','browndust2'),'browndust2',tmp_path/'logs',project_root=PROJECT_ROOT,
         autonomous_request=AutonomousRequest(goal=ui.goal,allow_free_gacha=True))[0]
     assert sum(a['kind']=='draw' for a in ui.actions)==1
     assert result['autonomy']['free_draws_attempted']==1

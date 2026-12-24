@@ -115,19 +115,17 @@ def test_mixed_tree_can_identify_a_system_bar_even_without_an_entry_adapter():
     assert search_entry_source(phone, PKG, APP_POINT, None, lambda: 20).point == APP_POINT
 
 
-@pytest.mark.parametrize("bar_appears_after_review", [False, True])
-def test_bad_entry_replans_before_dispatch_then_searches(tmp_path, monkeypatch, bar_appears_after_review):
+def test_bad_entry_replans_before_dispatch_then_searches(tmp_path, monkeypatch):
     phone = VisualEntry()
     planner, guard = Mock(), Mock()
     phone.search_bar_frame = lambda _: snapshot(Image.new("RGB", (1904, 3040), "white"))
-    check = native_observer(window=("TYPE_STATUS_BAR", "[0,0][1904,100]", 4))
-    phone.search_entry_obstruction = lambda pkg, pts: check(pkg, pts) if guard.review.called or not bar_appears_after_review else None
+    phone.search_entry_obstruction = native_observer(window=("TYPE_STATUS_BAR", "[0,0][1904,100]", 4))
     def candidate(y, bounds):
         reply = make_decision("tap", "打开搜索入口。", {"x": 1271, "y": y}, tap_purpose="search_entry",
                               target_bounds=dict(zip(("left", "top", "right", "bottom"), bounds)))
         return replace(reply, coordinate_space="original_pixel")
     planner.decide.side_effect = [candidate(55, [685, 36, 1861, 76]), candidate(170, [685, 118, 1861, 238])]
-    reviewed_points, taps = [], []
+    taps = []
     original_tap = phone.tap
     def tap(x, y):
         if phone.page == "home":
@@ -135,9 +133,6 @@ def test_bad_entry_replans_before_dispatch_then_searches(tmp_path, monkeypatch, 
             phone.focused = True
         original_tap(x, y)
     def review(screen, candidate, request, timeout):
-        if request["_model_binding"] is PHONE_MODEL:
-            reviewed_points.append((candidate.move.args.x, candidate.move.args.y))
-            return guard_verdict(False, "搜索入口在当前应用。")
         if request["_model_binding"] is GOAL_REVIEW:
             return goal_review()
         return focus_review(phone) if request["before_input"] else form_review(phone)
@@ -147,4 +142,4 @@ def test_bad_entry_replans_before_dispatch_then_searches(tmp_path, monkeypatch, 
     result = replay.finished.result(timeout=8)
     assert result["status"] == "completed", result
     assert taps == [APP_POINT] and phone.calls == ["entry", "text", "submit"]
-    assert reviewed_points == ([BAD_POINT] if bar_appears_after_review else []) + [APP_POINT]
+    assert planner.decide.call_count == 2

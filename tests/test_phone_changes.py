@@ -11,7 +11,7 @@ from mobile.adb import ADB
 from phone_agent.changes import watch_changes
 from phone_agent.control import ChatControl, ChatHalted
 from phone_agent.loop import PhoneChat
-from settings import Settings
+from core.settings import Settings
 from tasks.runner import run_tasks
 from test_phone_app_open import AppDevice, GOAL, PACKAGE
 

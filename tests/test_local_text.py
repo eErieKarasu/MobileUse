@@ -6,7 +6,7 @@ import subprocess
 
 import pytest
 
-from demo import make_screen
+from cli.demo import make_screen
 from perception.observation import ObservationError
 from perception.rapid_text import RapidOcrTextBackend
 from perception.screenshot import Screenshot

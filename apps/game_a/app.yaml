@@ -1,0 +1,19 @@
+app:
+  name: game_a
+  # 必须替换成已安装应用的真实包名；示例值不能运行真机。
+  package: com.example.replace_me
+
+tasks:
+  - mail_reward
+  # 验证邮件领取稳定后再逐项打开：
+  # - login_reward
+  # - idle_reward
+  # - free_shop_reward
+  # - daily_reward
+  # - id: spend_stamina
+  #   goal: "在普通副本 X 第 1 关扫荡，最多 3 次；体力不足即结束。"
+  #   allow_natural_stamina: true
+
+# 可选额外禁点区域：当前屏幕归一化矩形 [left, top, right, bottom]。
+# 横竖屏布局不同，改变方向会停止本轮任务。
+blocked_regions: []

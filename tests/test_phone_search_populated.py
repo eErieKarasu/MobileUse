@@ -42,7 +42,7 @@ def populated_replay(tmp_path, monkeypatch, case, screen, reader, completions=No
 
     def on_step(step):
         nonlocal dispatching
-        if step["status"] == "executing" and step.get("observation") == "点击搜索按钮":
+        if step["status"] == "executing" and step.get("operation") == "点击搜索按钮":
             dispatching = True
 
     def review(frame, candidate, request, timeout):

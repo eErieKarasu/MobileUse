@@ -7,13 +7,13 @@ from PIL import Image, ImageDraw
 import pytest
 import yaml
 
-from games.base import load_game
-from games.browndust2.autonomy import AutonomousRequest
+from app_automation.config import load_game
+from app_automation.apps.browndust2.autonomy import AutonomousRequest
 from perception.observation import FrameInfo
 from perception.screenshot import Screenshot
 from perception.text import TextResult, TextSpan
 from perception.types import Box
-from settings import Limits, Settings
+from core.settings import Limits, Settings
 from tasks.runner import run_tasks
 
 
@@ -144,10 +144,10 @@ class BatchUI:
 
 
 def run(tmp_path, monkeypatch, ui, *, budget=10, launch=False, steps=40):
-    monkeypatch.setattr("games.browndust2.gacha.RapidOcrTextBackend", lambda: ui)
+    monkeypatch.setattr("app_automation.apps.browndust2.gacha.RapidOcrTextBackend", lambda: ui)
     request = AutonomousRequest(goal="抽取所有免费卡池", allow_free_gacha=True, max_free_draws=budget)
     settings = Settings(limits=Limits(settle_seconds=0, max_steps=steps))
-    result, = run_tasks(ui, None, None, settings, load_game(ROOT / "games", "browndust2"), "browndust2",
+    result, = run_tasks(ui, None, None, settings, load_game(ROOT / "apps", "browndust2"), "browndust2",
                         tmp_path, project_root=ROOT, local_workflow=True, autonomous_request=request, launch=launch)
     assert result["api_calls"] == 0
     return result
@@ -213,7 +213,7 @@ def test_launcher_to_both_free_categories_uses_local_graph_only(tmp_path, monkey
 
 def mailbox_screen(page, *, arrow=True):
     """Rebuild a synthetic mailbox from the checked-in layout and its anchors."""
-    assets = ROOT / "games/browndust2/resources/detectors/mail-ui"
+    assets = ROOT / "apps/browndust2/resources/detectors/mail-ui"
     anchors = json.loads((assets / "provenance.json").read_text())["anchors"]
     definitions = yaml.safe_load((assets / "pages.yaml").read_text())["pages"]
     required = next(item["required"] for item in definitions if item["page"] == page)
@@ -254,10 +254,10 @@ def test_batch_from_completed_mailbox_returns_once_then_draws(tmp_path, monkeypa
                 super().tap(x, y)
 
     ui = MailboxUI()
-    monkeypatch.setattr("games.browndust2.gacha.RapidOcrTextBackend", lambda: ui)
+    monkeypatch.setattr("app_automation.apps.browndust2.gacha.RapidOcrTextBackend", lambda: ui)
     request = AutonomousRequest(goal="抽取所有免费卡池", allow_free_gacha=True, max_free_draws=3)
     mail, draw = run_tasks(ui, None, None, Settings(limits=Limits(settle_seconds=0)),
-                           load_game(ROOT / "games", "browndust2"), "browndust2", tmp_path,
+                           load_game(ROOT / "apps", "browndust2"), "browndust2", tmp_path,
                            task_id="邮箱物品领取", then_request=request)
     assert mail["status"] == draw["status"] == "completed"
     assert mail["workflow"]["completion_outcome"] == "already_empty"
@@ -267,7 +267,7 @@ def test_batch_from_completed_mailbox_returns_once_then_draws(tmp_path, monkeypa
 
 @pytest.mark.parametrize(("page", "arrow"), [("mail_available", True), ("mail_empty", False)])
 def test_batch_cannot_leave_mail_without_empty_page_and_return_arrow(page, arrow):
-    from games.browndust2.gacha_batch import BatchGachaObserver
+    from app_automation.apps.browndust2.gacha_batch import BatchGachaObserver
     ui = BatchUI()
     screen = mailbox_screen(page, arrow=arrow)
     ui.text[screen.fingerprint] = []
@@ -277,8 +277,8 @@ def test_batch_cannot_leave_mail_without_empty_page_and_return_arrow(page, arrow
 
 
 def test_mail_navigation_is_not_replayed_or_used_for_pending_draw_receipts():
-    from games.browndust2.gacha_batch import BatchFreeDrawWorkflow, BatchGachaObserver
-    from games.browndust2.gacha_recovery import RecoveryNavigator
+    from app_automation.apps.browndust2.gacha_batch import BatchFreeDrawWorkflow, BatchGachaObserver
+    from app_automation.apps.browndust2.gacha_recovery import RecoveryNavigator
     ui = BatchUI()
     frame = mailbox_screen("mail_empty")
     ui.text[frame.fingerprint] = []
@@ -500,7 +500,7 @@ def test_lost_free_entry_navigation_has_bounded_retry_without_duplicate_commit(t
 
 
 def test_unknown_startup_keeps_navigation_effect_unverified():
-    from games.browndust2.gacha_batch import BatchFreeDrawWorkflow, BatchGachaObserver
+    from app_automation.apps.browndust2.gacha_batch import BatchFreeDrawWorkflow, BatchGachaObserver
     ui = LifecycleUI()
     ui.phase = "title"
     observer = BatchGachaObserver(ui)
@@ -515,7 +515,7 @@ def test_unknown_startup_keeps_navigation_effect_unverified():
 
 
 def test_home_to_draw_waits_for_loading_before_accepting_the_category():
-    from games.browndust2.gacha_batch import BatchFreeDrawWorkflow, BatchGachaObserver
+    from app_automation.apps.browndust2.gacha_batch import BatchFreeDrawWorkflow, BatchGachaObserver
     ui = LifecycleUI()
     flow = BatchFreeDrawWorkflow(BatchGachaObserver(ui), set())
     ui.phase = "home"
@@ -673,7 +673,7 @@ def test_step_up_opens_free_footer_and_checks_the_confirmation_before_spending(t
 
 
 def test_opening_costume_cannot_claim_an_equipment_confirmation():
-    from games.browndust2.gacha_batch import BatchFreeDrawWorkflow, BatchGachaObserver
+    from app_automation.apps.browndust2.gacha_batch import BatchFreeDrawWorkflow, BatchGachaObserver
 
     ui = BatchUI()
     flow = BatchFreeDrawWorkflow(BatchGachaObserver(ui), set())
@@ -686,10 +686,10 @@ def test_opening_costume_cannot_claim_an_equipment_confirmation():
 
 
 def test_portrait_summary_uses_paid_balance_and_optional_card_frames():
-    from games.browndust2.gacha_batch import BatchGachaObserver, BATCH_RESULT
-    from games.browndust2.gacha_batch_result import result_cards
+    from app_automation.apps.browndust2.gacha_batch import BatchGachaObserver, BATCH_RESULT
+    from app_automation.apps.browndust2.gacha_batch_result import result_cards
     image = Image.new("RGB", (1904, 3040), (235, 235, 235))
-    template = Image.open(ROOT / "games/browndust2/resources/gacha/batch-card-lattice.png")
+    template = Image.open(ROOT / "apps/browndust2/resources/gacha/batch-card-lattice.png")
     assert not result_cards(image)  # loading white screen has no result frames
     image.paste(template, (744, 1496))
     image.paste(template, (972, 1496))
@@ -720,7 +720,7 @@ def test_portrait_summary_uses_paid_balance_and_optional_card_frames():
 
 
 def test_recorded_batch_entry_rechecks_preserve_paid_balance():
-    from games.browndust2.gacha_batch import BatchFreeDrawWorkflow, BatchGachaObserver
+    from app_automation.apps.browndust2.gacha_batch import BatchFreeDrawWorkflow, BatchGachaObserver
     from perception.rapid_text import RapidOcrTextBackend
     directory = ROOT / "logs/2026-11-13/browndust2/164918_autonomous_request_555c7560"
     if not directory.exists():
@@ -737,7 +737,7 @@ def test_recorded_batch_entry_rechecks_preserve_paid_balance():
 
 
 def test_recorded_equipment_result_with_thousand_point_counter():
-    from games.browndust2.gacha_batch import BatchGachaObserver, BATCH_RESULT
+    from app_automation.apps.browndust2.gacha_batch import BatchGachaObserver, BATCH_RESULT
     from perception.rapid_text import RapidOcrTextBackend
     path = ROOT / "logs/2026-11-13/browndust2/170609_autonomous_request_264b7f04/step_030.png"
     if not path.exists():
@@ -749,7 +749,7 @@ def test_recorded_equipment_result_with_thousand_point_counter():
 
 
 def test_recorded_finish_rechecks_use_the_loaded_header_container():
-    from games.browndust2.gacha_batch import BatchFreeDrawWorkflow, BatchGachaObserver
+    from app_automation.apps.browndust2.gacha_batch import BatchFreeDrawWorkflow, BatchGachaObserver
     from perception.rapid_text import RapidOcrTextBackend
     directory = ROOT / "logs/2026-11-13/browndust2/171028_autonomous_request_9fd3da38"
     if not directory.exists():
@@ -776,7 +776,7 @@ def test_recorded_finish_rechecks_use_the_loaded_header_container():
     ((114, 2330, 246, 2386), (114, 2352, 246, 2408), 22),
 ])
 def test_batch_home_recheck_distinguishes_ocr_jitter_from_movement(first, second, shift_y):
-    from games.browndust2.gacha_batch import BatchFreeDrawWorkflow, BatchGachaObserver
+    from app_automation.apps.browndust2.gacha_batch import BatchFreeDrawWorkflow, BatchGachaObserver
     from tasks.workflow import WorkflowViolation
 
     ui = LifecycleUI()

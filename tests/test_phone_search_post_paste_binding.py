@@ -84,7 +84,7 @@ def test_post_paste_autocomplete_keeps_the_bound_editor(tmp_path, monkeypatch, c
 
     def on_step(step):
         nonlocal before_tap
-        if step["status"] == "executing" and step.get("observation") == "点击搜索按钮":
+        if step["status"] == "executing" and step.get("operation") == "点击搜索按钮":
             before_tap = True
 
     def review(screen, candidate, request, timeout):
@@ -199,7 +199,7 @@ def test_resized_native_editor_needs_exact_ocr_when_it_cannot_report_the_literal
 
     def on_step(step):
         nonlocal before_tap
-        if step["status"] == "executing" and step.get("observation") == "点击搜索按钮":
+        if step["status"] == "executing" and step.get("operation") == "点击搜索按钮":
             before_tap = True
 
     def review(screen, candidate, request, timeout):

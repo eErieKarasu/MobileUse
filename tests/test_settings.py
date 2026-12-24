@@ -3,8 +3,8 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from games.base import GameConfig, load_game
-from settings import Limits, ModelSettings, load_settings
+from app_automation.config import GameConfig, load_game
+from core.settings import Limits, ModelSettings, load_settings
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_shipped_configs_load():
     assert load_settings(ROOT / "config.yaml").limits.max_steps == 50
-    assert load_game(ROOT / "games", "game_a").tasks[0].id == "mail_reward"
+    assert load_game(ROOT / "apps", "game_a").tasks[0].id == "mail_reward"
 
 
 @pytest.mark.parametrize("base_url", ["http://example.com/v1", "https://key:secret@example.com",
@@ -37,4 +37,4 @@ def test_dungeon_task_must_specify_goal():
 
 def test_game_path_cannot_escape_root():
     with pytest.raises(ValueError):
-        load_game(ROOT / "games", "../../private")
+        load_game(ROOT / "apps", "../../private")

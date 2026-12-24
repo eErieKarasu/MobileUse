@@ -8,8 +8,8 @@ from pathlib import Path
 from PIL import Image
 import pytest
 
-from games.browndust2.gacha_batch import BATCH_CONFIRM, BATCH_RESULT, CATEGORY_PAGE, BatchGachaObserver
-from games.browndust2.gacha_legacy import ensure_legacy_batches_settled, scan_legacy_batches
+from app_automation.apps.browndust2.gacha_batch import BATCH_CONFIRM, BATCH_RESULT, CATEGORY_PAGE, BatchGachaObserver
+from app_automation.apps.browndust2.gacha_legacy import ensure_legacy_batches_settled, scan_legacy_batches
 from perception.observation import Evidence, FrameInfo, ScreenObservation, VisualElement
 from perception.screenshot import Screenshot
 from perception.text import TextResult, TextSpan

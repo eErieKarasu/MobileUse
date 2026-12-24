@@ -18,8 +18,8 @@ from models.base import ModelError, Reply
 from models.remote import RemoteVisionModel
 from perception.screenshot import Screenshot, ScreenshotError
 from phone_agent.loop import ChatControl, ChatHalted, PhoneChat
-from runtime.policy import SafetyViolation
-from settings import Limits, ModelSettings, SafetySettings, Settings
+from runtime.policy import InvalidGeometry, LowConfidence, SafetyViolation
+from core.settings import Limits, ModelSettings, SafetySettings, Settings
 from tasks.runner import run_tasks
 
 
@@ -83,6 +83,8 @@ class Model:
         return make_decision("finish", "已调到 5 分钟。")
 
     def review(self, screen, decision, context, timeout):
+        if context and "goal_check" in context:
+            return guard_verdict(True, "画面符合要求", state="ready")
         return guard_verdict(True, "画面符合要求")
 
 
@@ -351,8 +353,14 @@ def test_structured_steps_match_next_frame_to_its_dispatch_and_hide_input(effect
         assert steps[-1]["status"] == "executing"
         device.screen = frame("blue")
         return True
-    result = run(device, model, PhoneChat("输入搜索词", [], ChatControl(), messages.append,
-                                         text_input=insert, on_step=steps.append))
+    chat = PhoneChat("输入搜索词", [], ChatControl(), messages.append, text_input=insert, on_step=steps.append)
+    if effect_step != 1:
+        with pytest.raises(ChatHalted, match="上一次操作"):
+            run(device, model, chat)
+        assert not any(s.get("effect") or s["status"] == "verified" for s in steps)
+        assert secret not in repr(steps)
+        return
+    result = run(device, model, chat)
     assert result["status"] == "completed" and secret not in result["reason"] and not messages
     assert secret not in json.dumps(steps, ensure_ascii=False)
     first = [step for step in steps if step["number"] == 1]
@@ -361,7 +369,7 @@ def test_structured_steps_match_next_frame_to_its_dispatch_and_hide_input(effect
     assert all(not ({"args", "move", "text", "target_bounds"} & step.keys()) for step in steps)
     assert first[-1]["status"] == "executed" and first[-1]["review"] == "画面符合要求"
     assert first[-1]["title"] == "输入…"
-    assert first[-1].get("effect") == ("matched" if effect_step == 1 else None)
+    assert first[-1]["effect"] == "matched"
     assert steps[-1]["status"] == "verified" and steps[-1]["action"] == "finish"
     assert "…" in steps[-1]["evidence"]
 
@@ -436,7 +444,7 @@ def test_finish_confirms_visible_app_after_one_tap_even_if_feed_pixels_change(le
     original_review = model.review
     def review(screen, decision, context, timeout):
         if decision.move.action == "finish":
-            assert screen is current_feed and context["_reference_screen"] is initial_feed
+            assert screen is current_feed and "_reference_screen" not in context
         return original_review(screen, decision, context, timeout)
     model.review = review
     result = run(device, model, PhoneChat("打开应用", [], ChatControl(), pytest.fail, on_step=steps.append),
@@ -476,18 +484,19 @@ def test_expired_observation_on_unchanged_screen_reports_age_and_stops_at_retry_
     assert [step["number"] for step in steps if step["status"] == "skipped"] == numbers
 
 
-@pytest.mark.parametrize(("field", "status", "error"), [
-    ("allow", "blocked", SafetyViolation), ("completion_verified", "unverified", ChatHalted),
-])
-def test_finish_requires_current_screen_and_independent_confirmation(field, status, error):
+@pytest.mark.parametrize("field", ["allow", "completion_verified"])
+def test_sensitive_finish_requires_current_screen_and_independent_confirmation(field):
     device, model, steps = Device(), Model(), []
     model.decide = lambda *_: make_decision("finish", "已完成。")
-    guard = json.loads(model.review(None, None, None, None).raw)
-    guard[field] = False
-    model.review = lambda *_: Reply(json.dumps(guard), 0, {})
-    with pytest.raises(error):
-        run(device, model, PhoneChat("查看界面", [], ChatControl(), pytest.fail, on_step=steps.append))
-    assert steps[-1]["status"] == status and not any(step["status"] == "verified" for step in steps)
+    def review(screen, decision, context, timeout):
+        assert context["goal_check"]["candidate_answer"] == "已完成。"
+        return guard_verdict(field != "completion_verified", "付款结果", state="ready", allow=field != "allow")
+    model.review = Mock(side_effect=review)
+    with pytest.raises(ChatHalted):
+        run(device, model, PhoneChat("查看付款结果", [], ChatControl(), pytest.fail, on_step=steps.append),
+            max_replans=0)
+    model.review.assert_called_once()
+    assert steps[-1]["status"] == "unverified" and not any(step["status"] == "verified" for step in steps)
 
 
 @pytest.mark.parametrize("phase", ["decide", "review", "target"])
@@ -590,7 +599,7 @@ def test_ascii_fallback_quotes_text_for_the_android_shell():
 
 @pytest.mark.parametrize("response_format", ["json_schema", "json_object"])
 def test_configured_turn_through_model_gateway_uses_fresh_images_and_user_goal(tmp_path, monkeypatch, response_format):
-    from tasks import phone_chat
+    from phone_agent import service as phone_chat
 
     config = tmp_path / "config.yaml"
     config.write_text(f"""
@@ -622,7 +631,10 @@ limits:
         images = [item["image_url"]["url"] for item in content if item["type"] == "image_url"]
         assert all(url.startswith("data:image/png;base64,") for url in images)
         payloads.append((context, images))
-        if "candidate" in context:
+        if len(payloads) == 1:
+            assert "screen" not in context and not images
+            reply = Reply('{"step":{"action":"observe"}}', 0, {})
+        elif "candidate" in context:
             reply = stub.review(None, None, context, 1)
         else:
             reply = stub.decide(device.screen, context, 1)
@@ -637,6 +649,85 @@ limits:
     assert result == {"status":"completed", "reason":"已调到 5 分钟。"}
     assert device.calls == [(50, 75)]
     assert all(ctx["goal"] == "5 分钟" and ctx["conversation"] == history for ctx, _ in payloads)
-    assert [len(images) for _, images in payloads] == [1, 2, 1, 2]
+    # Visual planning and review saw identical pixels after the initial text request.
+    payloads = payloads[1:]
+    assert [len(images) for _, images in payloads] == [1, 1, 1, 1]
+    assert payloads[0][1] == payloads[1][1] and payloads[2][1] == payloads[3][1]
     assert payloads[0][1] != payloads[2][1]
     assert steps[-1]["status"] == "verified"
+
+
+@pytest.mark.parametrize("failure, message", [
+    ("timeout", "回复超时"), ("http", "未能完成请求"), ("body", "无法解析"),
+    ("json", "有效的 JSON"), ("schema", "不符合要求"),
+])
+def test_model_failures_are_distinct_and_never_expose_provider_data(tmp_path, monkeypatch, failure, message):
+    from phone_agent import service
+
+    config = tmp_path / "config.yaml"
+    config.write_text("model:\n  name: offline\n  api_key_env: MOBILEUSE_TEST_PHONE_CHAT_KEY\n")
+    monkeypatch.setenv("MOBILEUSE_TEST_PHONE_CHAT_KEY", "offline-test")
+    device = Device()
+    monkeypatch.setattr(service, "ADB", lambda *_: SimpleNamespace(connect=lambda: device.adb.serial))
+    monkeypatch.setattr(service, "MobileRuntime", lambda _: device)
+
+    def respond(request):
+        if failure == "timeout":
+            raise httpx.ReadTimeout("PRIVATE")
+        if failure in {"http", "body"}:
+            return httpx.Response(503 if failure == "http" else 200, text="PRIVATE")
+        content = "PRIVATE" if failure == "json" else '{"move":"PRIVATE"}'
+        return httpx.Response(200, json={"choices": [{"finish_reason": "stop", "message": {"content": content}}]})
+
+    monkeypatch.setattr(service, "RemoteVisionModel", lambda config:
+                        RemoteVisionModel(config, client=httpx.Client(transport=httpx.MockTransport(respond))))
+    result = service.run_configured_chat(config, "查看列表", [], ChatControl(), pytest.fail)
+    assert result["status"] == "failed" and message in result["reason"]
+    assert "PRIVATE" not in str(result) and not device.calls
+
+
+@pytest.mark.parametrize(
+    ("exc", "expected"),
+    [
+        (
+            LowConfidence("Low confidence", confidence=0.82, min_confidence=0.9),
+            "模型对这一步把握不足（置信度 0.82，低于要求 0.90），已停止操作。",
+        ),
+        (
+            LowConfidence("Low confidence"),
+            "模型对这一步把握不足，低于安全置信度要求，已停止操作。",
+        ),
+        (
+            InvalidGeometry("Invalid target bounding box"),
+            "模型给出的目标区域框无效或超出屏幕范围，已停止操作。",
+        ),
+        (
+            InvalidGeometry("Tap falls outside its target bounding box"),
+            "模型给出的点击坐标不在目标区域框内，已停止操作。",
+        ),
+        (
+            SafetyViolation("Planner reported risk: privacy, irreversible"),
+            "模型判断这一步存在风险（涉及隐私内容、不可逆操作），已停止操作。",
+        ),
+        (
+            SafetyViolation("Visual guard rejected action: 目标图标被弹窗遮挡"),
+            "独立视觉审查未批准这一步（目标图标被弹窗遮挡），已停止操作。",
+        ),
+        (
+            SafetyViolation("Action intersects a configured protected region"),
+            "操作位置落入已设置的受保护区域，已停止操作。",
+        ),
+        (
+            SafetyViolation("Missing action target"),
+            "模型未说明这一步要操作的目标控件，已停止操作。",
+        ),
+        (
+            SafetyViolation("other internal detail"),
+            "我没能确认这一步的目标、位置或授权范围，已停止操作。",
+        ),
+    ],
+)
+def test_explain_safety_violation_human_readable(exc, expected):
+    from phone_agent.steps import explain_safety_violation
+
+    assert explain_safety_violation(exc) == expected

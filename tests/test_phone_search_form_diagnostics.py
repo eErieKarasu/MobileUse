@@ -6,7 +6,7 @@ import pytest
 from models.base import ModelError, Reply
 from phone_agent.control import ChatHalted
 from phone_agent.search_visual import form_current, inspect_form
-from settings import Limits
+from core.settings import Limits
 from test_phone_search_recovery import OpaqueSearchPage, form_review
 from test_phone_search import PKG
 
@@ -22,6 +22,7 @@ def test_visual_focus_reads_app_window_alongside_an_anonymous_keyboard(single_wi
     runtime.read_ui_tree = lambda: single
     field = _native_focus(runtime, PACKAGE, lambda: 30)
     assert field.focused and field.package == PACKAGE and field.text == QUERY
+    runtime.search_editor_snapshot = lambda _: (None, None, None)
     assert runtime.prepare_bound_ime_search(PACKAGE, QUERY, field) is None
 
 
@@ -172,7 +173,7 @@ def test_a_blind_value_contradicted_by_the_unknown_native_editor_cannot_dispatch
 
     model.review.side_effect = review
     with pytest.raises(ChatHalted, match="原生内容与视觉读回冲突"):
-        execute(device, GOAL, model, steps)
+        execute(device, GOAL, model, steps, query=QUERY)
     model.review.assert_called_once()
     assert not device.calls and not steps[-1].get("receipts") and not device.held
     assert "原生内容与视觉读回冲突" in steps[-1]["attempts"][-1]["reason"]
@@ -428,7 +429,7 @@ def test_focus_conflict_arriving_after_independent_review_blocks_dispatch_and_is
     class History:
         def append(self, event):
             updates.append(event)
-            if event["status"] == "executing" and event.get("observation") == "输入搜索词":
+            if event["status"] == "executing" and event.get("operation") == "输入搜索词":
                 device.read_ui_tree = lambda: tree(editor("PRIVATE", hint="消息"))
 
     with pytest.raises(ChatHalted, match="非搜索输入框"):

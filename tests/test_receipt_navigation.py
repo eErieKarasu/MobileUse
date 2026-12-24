@@ -12,7 +12,7 @@ from mobile.device import ForegroundMismatch
 from runtime.checkpoint import CheckpointError
 from runtime.react import _validate_receipt_navigation
 from runtime.application import generic_adapter
-from settings import Limits, Settings
+from core.settings import Limits, Settings
 from tasks.graph import GraphWorkflow, Node, PendingTransition
 from tasks.registry import RuntimeRegistry
 from tasks.runner import run_tasks
@@ -122,13 +122,11 @@ def run_recovery(tmp_path, *, fault=None):
         def recovery_input_unknown(self, turn, fingerprint):
             self.nav_state = 'unknown'
 
+    from tasks.workflow import ObserverBinding, WorkflowBinding
     game = build_project(tmp_path)
-    path = tmp_path / 'skills/example-goal/runtime.yaml'
-    config = json.loads(path.read_text())
-    config['workflow'] = {'id': RecoveryWorkflow.id, 'perception': {'id': MemoryObserver.id}}
-    config['allowed_capabilities'] = ['draw']
-    config['capability_limits'] = [{'capability': 'draw', 'maximum': 1}]
-    path.write_text(json.dumps(config))
+    game.autonomous.workflow = WorkflowBinding(id=RecoveryWorkflow.id, perception=ObserverBinding(id=MemoryObserver.id))
+    game.autonomous.allowed_capabilities = ['draw']
+    game.autonomous.capability_limits = [CapabilityGrant(capability='draw', maximum=1)]
     registry = RuntimeRegistry()
     registry.register_observer(MemoryObserver.id, lambda *_: MemoryObserver(ui))
     registry.register_workflow(RecoveryWorkflow.id, {('preferences', PACKAGE, 'goal_request')}, RecoveryWorkflow)

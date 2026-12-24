@@ -65,7 +65,7 @@ def test_android_search_suggestions_evidence_precedes_visual_focus_review(tmp_pa
         raise ModelError("fixture cannot confirm an ambiguous form")
 
     def before_dispatch(step):
-        if step["status"] == "executing" and step.get("observation") == "全选并粘贴搜索词":
+        if step["status"] == "executing" and step.get("operation") == "全选并粘贴搜索词":
             if case == "window changes":
                 device.foreground_window = lambda package: b"a different window"
             elif case == "orientation changes":
@@ -168,7 +168,7 @@ def test_newly_exposed_editor_is_independently_bound_at_paste_dispatch(tmp_path,
 
     def on_step(step):
         nonlocal exposed, recovery
-        if step["status"] == "executing" and step.get("observation") in {"全选并粘贴搜索词", "输入搜索词"}:
+        if step["status"] == "executing" and step.get("operation") in {"全选并粘贴搜索词", "输入搜索词"}:
             exposed = True
             if outcome == "different window":
                 device.foreground_window = lambda _: b"replacement"

@@ -7,6 +7,7 @@ from PIL import ImageDraw
 
 from core.schemas import TargetBounds
 from models.base import Reply
+from phone_search_plan import search_turn
 from phone_agent.control import ChatControl, ChatHalted
 from phone_agent.loop import PhoneChat
 from phone_agent.search_visual import SEARCH_FOCUS_REVIEW, SEARCH_FORM_REVIEW
@@ -72,7 +73,8 @@ def execute(device, review, steps, control=None):
     model.review.side_effect = review
     control = control or ChatControl()
     control.wait = Mock()
-    result = run(device, model, PhoneChat(GOAL, [], control, pytest.fail, text_input=device.paste, on_step=steps.append))
+    turn = search_turn(device, model, model, query=QUERY, app_name="小红书")
+    result = run(device, turn, PhoneChat(GOAL, [], control, pytest.fail, text_input=device.paste, on_step=steps.append))
     return result, model
 
 
@@ -144,7 +146,7 @@ def test_submit_stays_bound_to_the_recipient_of_the_query(native_input, native_r
     device.ime = True
 
     def window(package):
-        if native_input and native_readback and changed != "window":
+        if device.page == "input" and native_input and native_readback and changed != "window":
             pytest.fail("A stable native connection needs no window lookup")
         return b"new" if device.value and changed == "window" else b"original"
 

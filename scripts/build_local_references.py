@@ -8,11 +8,11 @@ import json
 from pathlib import Path
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+ROOT_DIR = Path(__file__).resolve().parents[1]; sys.path[:0] = [str(ROOT_DIR / "src"), str(ROOT_DIR)]
 from PIL import Image
 
 
-REFERENCES_DIR = Path("games/browndust2/resources/grounding/mail")
+REFERENCES_DIR = Path("apps/browndust2/resources/grounding/mail")
 
 
 def build(root: Path, output: Path):

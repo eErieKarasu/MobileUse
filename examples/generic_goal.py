@@ -17,7 +17,7 @@ from app_automation.config import GameConfig
 from perception.observation import Evidence, FrameInfo, ScreenObservation, VisualElement
 from perception.screenshot import Screenshot
 from perception.types import Box
-from settings import Settings, Limits
+from core.settings import Settings, Limits
 from tasks.runner import run_tasks
 
 PACKAGE = 'com.example.memory.preferences'
@@ -28,14 +28,13 @@ def empty_claim():
 
 
 def build_project(root):
-    folder = root / 'skills/example-goal'
+    folder = root / 'apps/preferences/prompts'
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / 'SKILL.md').write_text('---\nname: example-goal\ndescription: Synthetic generic goal\n---\n'
+    (folder / 'goal.md').write_text(
         'Follow the supplied goal. Observe results. Do not spend resources or expand authorization.\n')
-    (folder / 'runtime.yaml').write_text(json.dumps(dict(name='example-goal', game_id='preferences',
-        package=PACKAGE, task_id='goal_request', mode='autonomous')))
     return GameConfig.model_validate(dict(game=dict(name='Memory preferences', package=PACKAGE),
-        autonomous=dict(id='goal_request', skill='example-goal', goal='Explicit goal supplied at runtime')))
+        autonomous=dict(id='goal_request', mode='autonomous', prompt='prompts/goal.md',
+                        goal='Explicit goal supplied at runtime')))
 
 
 class MemoryUI:

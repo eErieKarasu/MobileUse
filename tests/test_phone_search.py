@@ -114,7 +114,7 @@ def test_submit_button_can_appear_or_move_before_text_is_dispatched(initial_butt
 
     def on_step(step):
         nonlocal bounds
-        if step["status"] == "executing" and step.get("observation") == "输入搜索词":
+        if step["status"] == "executing" and step.get("operation") == "输入搜索词":
             bounds = "[115,10][215,70]"
 
     device.read_ui_tree = frame
@@ -126,7 +126,7 @@ def test_disappearing_submit_target_is_not_tapped_after_readback():
     device = SearchDevice(ime=False, submit=True)
 
     def on_step(step):
-        if step["status"] == "executing" and step.get("observation") == "点击搜索按钮":
+        if step["status"] == "executing" and step.get("operation") == "点击搜索按钮":
             device.submit = False
 
     outcome = execute(device, on_step=on_step)
@@ -169,7 +169,7 @@ def test_existing_unrelated_text_is_not_appended_to_and_focus_changes_prevent_in
 
     device = SearchDevice()
     def change_focus(step):
-        if step.get("observation") == "输入搜索词":
+        if step.get("operation") == "输入搜索词":
             device.page = "elsewhere"
     assert not execute(device, on_step=change_focus).dispatched and not device.calls
 
@@ -284,7 +284,7 @@ def test_already_visible_query_is_protected_if_focus_cannot_be_confirmed():
     device.focused = False
 
     def on_step(step):
-        if step.get("observation") == "聚焦搜索框":
+        if step.get("operation") == "聚焦搜索框":
             device.page = "other"
     result = execute(device, on_step=on_step)
     assert result.query_entered and not result.dispatched and not device.calls
@@ -311,6 +311,19 @@ def test_search_specific_submit_binding_ignores_unrelated_or_composite_actions(r
                                        resource_id=f"{PKG}:id/{resource}", bounds="[115,10][215,70]"))
     assert execute(device).submitted is valid
     assert device.calls == (["text", "button"] if valid else ["text"])
+
+
+@pytest.mark.parametrize("label", ["搜索按钮", "搜尋", "Search button", "SEARCH", None])
+def test_native_submit_prefers_the_search_row_over_a_matching_suggestion(label):
+    device = SearchDevice(ime=False, submit=True)
+    controls = [button("搜索", bounds="[5,150][120,200]")]
+    if label:
+        owner = button("", bounds="[115,10][215,70]")
+        owner.append(view(label, bounds="[120,12][200,65]"))
+        controls.append(owner)
+    device.read_ui_tree = lambda: tree(editor(device.value), *controls)
+    assert execute(device).submitted is bool(label)
+    assert device.calls == (["text", "button"] if label else ["text"])
 
 
 def test_ime_observation_must_agree_with_known_foreground_and_missing_input_channel_is_recoverable():
@@ -444,7 +457,7 @@ def test_resumed_submission_binds_initial_visual_bounds_and_rechecks_the_same_na
     device.read_ui_tree = frame
 
     def move_field(step):
-        if changed_when == "at_dispatch" and step.get("observation") in {"点击搜索按钮", "使用键盘搜索"}:
+        if changed_when == "at_dispatch" and step.get("operation") in {"点击搜索按钮", "使用键盘搜索"}:
             rect[0] = "[5,140][105,200]"
     outcome = execute(device, submit_existing_only=True, on_step=move_field,
                       expected_field_bounds=TargetBounds(left=7, top=13, right=100, bottom=68))
@@ -478,3 +491,21 @@ def test_ime_key_from_a_different_editor_showing_the_same_query_is_never_sent():
 
     device.prepare_bound_ime_search = focus_changes_during_ime_probe
     assert not execute(device).submitted and device.calls == []
+
+
+@pytest.mark.parametrize("button_submit", [True, False])
+def test_native_submission_never_captures_a_preview_only_frame(button_submit):
+    from perception.screenshot import ScreenshotError
+
+    device = SearchDevice(submit=button_submit, ime=not button_submit)
+    device.screenshot = Mock(side_effect=ScreenshotError("preview unavailable"))
+    target = Mock()
+    chat = PhoneChat("搜索" + QUERY, [], ChatControl(), pytest.fail, on_target=target)
+    steps = TurnSteps()
+    steps.begin(1, action="search")
+    result = run_search(device, package=PKG, query=QUERY, chat=chat, context={}, steps=steps,
+                        remaining=lambda: 30, serial="offline")
+    assert result.submitted
+    assert device.calls == ["text", "button" if button_submit else "ime"]
+    device.screenshot.assert_not_called()
+    target.assert_not_called()

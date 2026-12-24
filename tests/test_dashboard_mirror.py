@@ -7,19 +7,11 @@ from urllib.request import Request, urlopen
 
 import pytest
 
-from dashboard import mirror
-from dashboard.runs import RunRepository
+from app_automation.runs import RunRepository
 from dashboard.server import MonitorHandler, MonitorServer
 from mobile.adb import DeviceError
 from mobile.control import DeviceControlBusy
-
-
-def test_legacy_dashboard_imports_share_the_remote_mirror_modules():
-    from dashboard import scrcpy as legacy_scrcpy
-    from remote_mirror import scrcpy, sessions
-
-    assert mirror is sessions
-    assert legacy_scrcpy is scrcpy
+from remote_mirror import sessions as mirror
 
 
 class FakeStream:
@@ -83,10 +75,12 @@ def harness(monkeypatch, tmp_path):
     monkeypatch.setattr(mirror, 'acquire_device_control', lambda serial: SimpleNamespace(
         close=lambda: events.append('lease released')))
 
-    def open_stream(adb, control, max_size, *, max_fps, audio):
+    def open_stream(adb, control, max_size, *, max_fps, audio, video_bit_rate, keep_active):
         stream.control = control
         stream.max_size = max_size
         stream.max_fps = max_fps
+        stream.video_bit_rate = video_bit_rate
+        stream.keep_active = keep_active
         stream.audio_available = audio
         return stream
 
@@ -165,6 +159,10 @@ def test_resolution_request_validates_options_and_matches_device_before_streamin
     with monkeypatch.context() as mock:
         mock.setattr(mirror, 'configured_adb', lambda _: pytest.fail('invalid request accessed ADB'))
         invalid = [{'max_size': value} for value in (False, True, 1080.0, '720', None, [], -1, 999)]
+        invalid.extend({'video_bit_rate': value} for value in (True, 8e6, '8000000', None, [], 0, 8, 9_000_000))
+        for key in ('keep_active', 'wake_on_connect'):
+            invalid.extend({key: value} for value in (0, 1, 'true', None))
+            invalid.append({key: True, 'view_only': True})
         invalid.extend({'audio': value} for value in (0, 1, None, 'false'))
         invalid.extend({'view_only': value} for value in (0, 1, None, 'false'))
         invalid.extend({'managed_control': value} for value in (0, 1, None, 'false'))
@@ -181,10 +179,53 @@ def test_resolution_request_validates_options_and_matches_device_before_streamin
             post(path, {'max_size': 1080, 'expected_serial': 'previous-device'})
         assert error.value.code == 409
         assert json.load(error.value) == {'error': '连接的设备已变更，请重新连接镜像'}
-    for size in (0, 720, 1080, 1600, 1920):
+    for size in (0, 720, 1080, 1600, 1920, 2560):
         session = post(path, {'max_size': size, 'expected_serial': 'mock-serial'})
         assert stream.max_size == size
         post(f"{path}/{session['id']}/close", {})
+
+
+def test_mirror_preferences_wake_under_temporary_lease(harness, post):
+    monitor, stream, events = harness
+    path = '/api/mirror/sessions'
+    for rate in (2, 4, 8, 12, 16, 24, 32):
+        session = post(path, dict(max_size=2560, max_fps=120, video_bit_rate=rate * 1_000_000, audio=False,
+                                  managed_control=True, keep_active=True, wake_on_connect=True))
+        assert stream.video_bit_rate == rate * 1_000_000 and stream.keep_active
+        assert not session['control'] and not session['audio'] and not session['wake_skipped']
+        assert events == ['wake', 'lease released']
+        assert not monitor.mirror.controls_device()
+        assert monitor.mirror.acquire_control(session['id'])
+        post(f"{path}/{session['id']}/close", {})
+        events.clear()
+
+
+def test_wake_does_not_override_busy_device(harness, monkeypatch):
+    monitor, stream, events = harness
+
+    def busy(serial):
+        raise DeviceControlBusy()
+
+    monkeypatch.setattr(mirror, 'acquire_device_control', busy)
+    for operation in (None, 'chat', 'game'):
+        monkeypatch.setattr(monitor.mirror, '_operation_busy', lambda: operation)
+        session = monitor.mirror.start(managed_control=True, wake_on_connect=True)
+        assert session['wake_skipped'] and not session['control']
+        monitor.mirror.close(session['id'])
+    assert 'wake' not in events
+
+
+def test_wake_failure_closes_stream_and_releases_input_without_retry(harness, monkeypatch):
+    monitor, stream, events = harness
+
+    def fail():
+        events.append('wake attempted')
+        raise OSError()
+
+    monkeypatch.setattr(stream, 'wake', fail)
+    with pytest.raises(mirror.MirrorError, match='唤醒'):
+        monitor.mirror.start(managed_control=True, wake_on_connect=True)
+    assert events == ['wake attempted', 'stream closed', 'lease released']
 
 
 def test_click_drag_back_and_disconnect_over_http(harness, post):
@@ -197,6 +238,7 @@ def test_click_drag_back_and_disconnect_over_http(harness, post):
     session = post(path, {})
     assert session['control'] and session['serial'] == 'mock-serial'
     assert stream.max_size == 1600
+    assert stream.video_bit_rate == 8_000_000 and not stream.keep_active
     assert stream.max_fps == 60
     with pytest.raises(HTTPError) as error:
         post(path, {})
@@ -381,7 +423,7 @@ def test_busy_device_opens_scrcpy_without_input(harness, monkeypatch):
     def busy(serial):
         raise DeviceControlBusy()
 
-    def open_stream(adb, control, max_size, *, max_fps, audio):
+    def open_stream(adb, control, max_size, *, max_fps, audio, video_bit_rate, keep_active):
         assert not control
         assert max_size == 0
         assert max_fps == 15
@@ -521,7 +563,7 @@ def test_start_failure_and_unattached_expiry_release_control(harness, monkeypatc
     monitor, stream, events = harness
     manager = monitor.mirror
 
-    def failed(adb, control, max_size, *, max_fps, audio):
+    def failed(adb, control, max_size, *, max_fps, audio, video_bit_rate, keep_active):
         raise DeviceError('scrcpy unavailable')
 
     with monkeypatch.context() as mock:

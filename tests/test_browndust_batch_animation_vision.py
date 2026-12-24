@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from games.browndust2.gacha_batch_animation import BATCH_ANIMATION, classify_batch_animation
+from app_automation.apps.browndust2.gacha_batch_animation import BATCH_ANIMATION, classify_batch_animation
 from perception.observation import FrameInfo
 from perception.text import TextSpan
 from perception.types import Box

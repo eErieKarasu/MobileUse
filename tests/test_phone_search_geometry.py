@@ -5,7 +5,7 @@ import pytest
 from core.schemas import TargetBounds
 from phone_agent.control import ChatHalted
 from phone_agent.search_visual import GeometryConflict, ReadbackConflict, form_current, inspect_editor_geometry
-from settings import Limits
+from core.settings import Limits
 from test_phone_search import PKG
 from test_phone_search_form_diagnostics import observe
 from test_phone_search_recovery import OpaqueSearchPage, form_review

@@ -64,7 +64,7 @@ def execute(device, goal, model):
     return result, steps
 
 
-@pytest.mark.parametrize("goal", ["在当前输入框输入「hello」", "在搜索框中输入「hello」", "请点击“书架”。"])
+@pytest.mark.parametrize("goal", ["在当前输入框输入「hello」", "在搜索框中输入「hello」", "请点击“书架”。", "进入书架", "切换到书架", "前往书架"])
 def test_basic_controls_finish_from_local_evidence_without_any_screenshot(goal):
     device, model = TreeDevice(), Mock()
     device.screenshot = Mock(side_effect=AssertionError("unexpected screenshot"))

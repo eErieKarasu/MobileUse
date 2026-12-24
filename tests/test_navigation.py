@@ -2,10 +2,10 @@ from dataclasses import replace
 
 import pytest
 
-from agent.schemas import TargetBounds
-from demo import safe_guard
-from games.browndust2.supervised_navigation import NavigationEvidence, validate_label_rows
-from safety.freshness import FreshnessViolation, validate_freshness
+from core.schemas import TargetBounds
+from cli.demo import safe_guard
+from app_automation.apps.browndust2.supervised_navigation import NavigationEvidence, validate_label_rows
+from perception.freshness import FreshnessViolation, validate_freshness
 from test_freshness import scene, bounded_tap
 
 

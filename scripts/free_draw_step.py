@@ -2,15 +2,16 @@
 import sys, json, time, hashlib, os
 from pathlib import Path
 from datetime import datetime
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from settings import load_settings
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
+from app_automation.apps.browndust2.supervised_navigation import read_navigation_evidence
+from app_automation.composition import application_adapter
+from core.schemas import Decision, GuardVerdict
+from core.settings import load_settings
 from mobile.adb import ADB
 from mobile.device import MobileRuntime
-from agent.schemas import Decision, GuardVerdict
-from safety.freshness import validate_freshness
-from app_automation.apps.browndust2.supervised_navigation import read_navigation_evidence
-from safety.policy import SafetyPolicy
-from mobile.screenshot import Screenshot
+from perception.freshness import validate_freshness
+from perception.screenshot import Screenshot
+from runtime.policy import SafetyPolicy
 root=Path(__file__).resolve().parents[1]
 run=root/'logs/2026-09-09/free_draw_supervised_v2'
 run.mkdir(parents=True,exist_ok=True)
@@ -80,7 +81,7 @@ elif sys.argv[1]=='tap':
  if (ref.width,ref.height)!=(1904,3040): raise ValueError('Unexpected orientation/size')
  d=Decision.model_validate(dict(move=dict(action='tap',args=dict(x=x*2,y=y*2)),reason=note,observation=note,target=note,target_bounds=dict(left=l*2,top=t*2,right=r*2,bottom=b*2),confidence=1.0,risks=[],completion_evidence=''))
  device.assert_foreground(package)
- current=device.screenshot(); SafetyPolicy().validate(d,current)
+ current=device.screenshot(); policy=SafetyPolicy(adapter=application_adapter('browndust2')); policy.validate(d,current)
  before=run/(str(time.time_ns())+'_verified.png'); before.write_bytes(current.png)
  # These flags record Codex's explicit review of both saved full screenshots.
  # The CLI never infers that motion is safe just because pixels moved.
@@ -88,7 +89,7 @@ elif sys.argv[1]=='tap':
                     resource='free' if '--free' in sys.argv else 'none', reason=note,
                     completion_verified=False,same_page=True,target_unchanged=True,
                     background_only_change='--background-reviewed' in sys.argv)
- SafetyPolicy().validate_guard(guard)
+ policy.validate_guard(guard)
  event('supervisor_review',decision=d.model_dump(),guard=guard.model_dump(),reference=meta['reference'],
        reviewed=meta['path'],verified=str(before),reviewer='codex_visual_supervisor',remote_guard_used=False)
  navigation=None

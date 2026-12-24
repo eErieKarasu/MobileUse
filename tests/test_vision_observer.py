@@ -4,13 +4,15 @@ from dataclasses import replace
 import httpx
 import pytest
 
-from agent.model import ModelError, RemoteVisionModel, Reply
-from demo import make_screen
+from models.base import ModelError, Reply
+
+from models.remote import RemoteVisionModel
+from cli.demo import make_screen
 from perception.observation import ObservationError
 from perception.types import Box
 from perception.vision_observer import (FactDraft, FactElement, VisionBudget,
                                         VisionObservationProvider, recheck_target)
-from settings import ModelSettings
+from core.settings import ModelSettings
 
 
 def draft(**changes):

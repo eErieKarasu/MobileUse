@@ -5,8 +5,8 @@ import pytest
 
 from mobile.adb import ADB, DeviceError
 from mobile.device import MobileRuntime
-from mobile.screenshot import Screenshot, ScreenshotError
-from demo import make_screen
+from perception.screenshot import Screenshot, ScreenshotError
+from cli.demo import make_screen
 
 
 def test_adb_passes_argument_list_and_never_shell(monkeypatch):

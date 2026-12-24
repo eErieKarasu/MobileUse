@@ -20,4 +20,4 @@ data/replay-results/*
 data/development/*
 data/examples/*
 node_modules/
-dashboard/ui/dist/
+web/dist/

@@ -8,7 +8,7 @@ from app_automation.apps.sichuan_mahjong.settlement import hu_payments, kong_pay
 from app_automation.apps.sichuan_mahjong.state import Board, INDEX, Meld, counts
 from app_automation.apps.sichuan_mahjong.vision import RESOURCES
 from cli.mahjong import watch
-from settings import Settings
+from core.settings import Settings
 from tasks.runner import run_tasks
 
 

@@ -1,8 +1,6 @@
 import os
 
-import main
-
-
+from cli import main
 def test_cli_loads_adjacent_env_without_interpolation(tmp_path, monkeypatch):
     config = tmp_path / "config.yaml"
     config.write_text("{}")

@@ -7,8 +7,8 @@ from uuid import uuid4
 
 import pytest
 
-from dashboard.chat import ChatError, ChatManager
-from dashboard.runs import RunRepository
+from phone_agent.conversation import ChatError, ChatManager
+from app_automation.runs import RunRepository
 from dashboard.server import MonitorServer
 
 
@@ -214,6 +214,47 @@ def test_chat_http_requires_loopback_origin_valid_json_and_sanitizes_failure(tmp
         thread.join(2)
 
 
+def test_preview_only_serves_retained_frames_without_caching_or_polling_pixels(tmp_path, monkeypatch):
+    from test_phone_chat_runtime import frame
+
+    screen = frame('blue')
+    monkeypatch.setattr('phone_agent.conversation._PREVIEW_BUDGET', len(screen.png))
+
+    def run(*args, on_step, on_search_result, **options):
+        on_search_result(screen)
+        on_step(dict(number=1, action='search', status='verified', title='搜索关键词'))
+        return dict(status='completed', reason='已完成搜索并显示结果页。')
+
+    server = MonitorServer(('127.0.0.1', 0), RunRepository(tmp_path / 'logs'), tmp_path)
+    server.chat = ChatManager(tmp_path / 'config.yaml', run=run)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    base = f'http://127.0.0.1:{server.server_port}/api/chat/previews/'
+    try:
+        def search():
+            server.chat.start({**message('搜索天气'), 'expected_serial': 'device'})
+            state = await_status(server.chat, 'completed')
+            preview = state['execution']['steps'][0]['preview']
+            assert set(preview) == {'key', 'point'} and preview['point'] is None
+            assert preview['key'] not in json.dumps(server.chat.snapshot('other'))
+            return preview['key']
+
+        first, second = search(), search()
+        assert first != second
+        with urlopen(base + second, timeout=2) as response:
+            assert response.headers['Content-Type'] == 'image/png'
+            assert response.headers['Cache-Control'] == 'no-store'
+            assert response.read() == screen.png
+        for key in [first, 'missing']:
+            with pytest.raises(HTTPError) as error:
+                urlopen(base + key, timeout=2)
+            assert error.value.code == 404
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(2)
+
+
 def test_step_receipts_replace_by_number_and_history_keeps_its_device_header(tmp_path):
     active_details = []
 
@@ -323,3 +364,59 @@ def test_stop_keeps_only_inflight_dispatch_receipt_bound_to_the_old_turn(tmp_pat
     assert latest['execution']['id'] == second['request_id'] and not latest['execution']['steps']
     assert '过期的结果' not in str(latest['messages'])
     assert chat.snapshot('one', history_since=revision_before_receipt)['executions'] == [old]
+
+
+def test_consecutive_phases_ignore_late_entry_updates_and_freeze_on_stop(monkeypatch):
+    from phone_agent.timing import TurnTiming
+
+    now = 0
+    monkeypatch.setattr('phone_agent.timing.monotonic_ns', lambda: now * 1_000_000)
+    timing = TurnTiming()
+    tap = dict(number=1, action='tap', status='reviewing')
+    search = dict(number=2, action='search', status='reviewing')
+    timing.record(tap)
+    now = 30_000
+    timing.record(search)
+    now = 34_000
+    timing.record(dict(search, status='executing', operation='输入搜索词'))
+    now = 35_000
+    search.update(receipts=['输入搜索词'], status='verifying')
+    timing.record(search)
+    now = 36_000
+    timing.record(dict(tap, status='executed', effect='matched'))
+    now = 40_000
+    search.update(search_input='typed')
+    timing.record(search)
+    now = 42_000
+    search.update(receipts=['输入搜索词', '点击搜索按钮'])
+    timing.record(search)
+    now = 45_000
+    timing.record(dict(search, result_source='visual'))
+    now = 76_000
+    timing.finish()
+    now += 500
+    timing.record(dict(search, status='executed'))
+    assert timing.elapsed == 76_000
+    assert [(phase['slot'], phase['at_ms']) for phase in timing.phases] == [
+        ('main', 0), ('main', 0), ('input', 30_000), ('input', 34_000),
+        ('input', 35_000), ('submit', 40_000), ('result', 42_000), ('result', 45_000),
+    ]
+
+
+@pytest.mark.parametrize('question', [True, False])
+def test_terminal_message_preserves_question_or_summarizes_last_receipt(tmp_path, question):
+    reply = '看到两个同名文件夹，你想打开哪一个？' if question else '等待模型回复超时。'
+    def run(config, goal, history, control, publish, **options):
+        step = options['on_step']
+        step(dict(number=1, action='back', title='返回', status='executed', effect='matched'))
+        step(dict(number=2, action='tap', title='点击', status='executed', evidence='设备已接收操作。'))
+        step(dict(number=3, action='ask' if question else 'observe', title='观察',
+                  status='interrupted' if question else 'failed', observation='不要复制屏幕正文'))
+        return dict(status='stopped' if question else 'failed', reason=reply)
+    chat = ChatManager(tmp_path / 'config.yaml', run=run)
+    chat.start(message('返回并查看文件夹'))
+    state = await_status(chat, 'stopped' if question else 'failed')
+    expected = reply if question else '我已确认 1 步。最后一次点击已发出，结果还没确认。' + reply
+    assert state['execution']['result'] == expected
+    assert state['messages'][1:] == [dict(role='assistant', text=expected)]
+    assert chat._model_history(None)[-1] == dict(role='assistant', content=expected)

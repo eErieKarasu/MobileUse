@@ -14,7 +14,7 @@ import sys
 import time
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+ROOT_DIR = Path(__file__).resolve().parents[1]; sys.path[:0] = [str(ROOT_DIR / "src"), str(ROOT_DIR)]
 
 
 class MaaDetector:
@@ -98,7 +98,7 @@ def main():
     from perception.template_observer import TemplatePageObserver
     from app_automation.apps.browndust2.mail import MailWorkflow
     started = time.perf_counter()
-    recognizer = PageRecognizer(root / "games/browndust2/resources/detectors/mail-ui/pages.yaml",
+    recognizer = PageRecognizer(root / "apps/browndust2/resources/detectors/mail-ui/pages.yaml",
                                detector_factory=MaaDetector if args.backend == "maa" else TemplateDetector)
     initialization = time.perf_counter() - started
     observer = TemplatePageObserver(recognizer)

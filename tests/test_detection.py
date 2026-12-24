@@ -4,7 +4,7 @@ import json
 import pytest
 from PIL import Image, ImageDraw
 
-from mobile.screenshot import Screenshot
+from perception.screenshot import Screenshot
 from perception.types import Box
 
 
@@ -16,7 +16,7 @@ def screen(image):
 
 @pytest.fixture
 def bundle(tmp_path):
-    pytest.importorskip("cv2", reason="Install requirements-vision.txt for perception tests")
+    pytest.importorskip("cv2", reason='Install vision extras (`pip install -e ".[vision]"`) for perception tests')
     from perception.templates import create_template
     target = Image.new("RGB", (24, 16), (30, 80, 160))
     draw = ImageDraw.Draw(target)
@@ -110,7 +110,7 @@ def test_flat_and_outside_templates_rejected(tmp_path):
 
 
 def test_cli_offline_artifacts_and_no_config_access(bundle, tmp_path, monkeypatch):
-    import main
+    from cli import main
     from mobile.adb import ADB
     manifest, _, source = bundle
     def forbidden(*args, **kwargs):

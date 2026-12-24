@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+ROOT_DIR = Path(__file__).resolve().parents[1]; sys.path[:0] = [str(ROOT_DIR / "src"), str(ROOT_DIR)]
 
 
 def main():
@@ -22,7 +22,7 @@ def main():
     from app_automation.apps.browndust2.autonomy import AutonomousRequest, AutonomousDecision, AutonomousGuard
     from models.base import Reply
     from perception.screenshot import Screenshot
-    from settings import Limits, Settings
+    from core.settings import Limits, Settings
     from tasks.runner import run_tasks
     root=Path(__file__).resolve().parents[1]
     events=[json.loads(s) for s in (args.trial_dir/'actions.jsonl').read_text().splitlines()]

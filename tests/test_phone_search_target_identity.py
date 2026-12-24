@@ -10,6 +10,7 @@ from perception.text import TextSpan
 from perception.types import Box
 from phone_agent.target_identity import TargetFingerprint, TargetIdentity, compare_targets
 from phone_agent.verification import GOAL_REVIEW
+from test_dashboard_chat import await_status
 from test_phone_search_acceptance import start_dashboard
 from test_phone_search_recovery import QUERY
 from test_phone_search_suggestions import SuggestionPhone
@@ -117,7 +118,7 @@ def test_search_rechecks_live_target_and_reads_exact_text_before_submit(tmp_path
     device.foreground_window = lambda _: b"another" if validating and case == "different window" else b"same"
     def on_step(step):
         nonlocal validating
-        if step["status"] == "executing" and step.get("observation") == "全选并粘贴搜索词":
+        if step["status"] == "executing" and step.get("operation") == "全选并粘贴搜索词":
             validating = True
 
     def submit(x, y):
@@ -184,10 +185,12 @@ def test_post_paste_android_readback_never_needs_an_image_with_native_text(tmp_p
     active_reads = []
     window_reads = []
     before_submit = False
+    preview_frames = []
 
     def on_step(step):
         nonlocal before_submit
-        if step["status"] == "executing" and step.get("observation") == "点击搜索按钮":
+        if step["status"] == "executing" and step.get("operation") == "点击搜索按钮":
+            assert step["search_input"] == "typed"
             before_submit = True
 
     def with_text(current, text, resource_id="query"):
@@ -223,8 +226,11 @@ def test_post_paste_android_readback_never_needs_an_image_with_native_text(tmp_p
         return with_text(original_tree(), value, "other" if case == "changed receiver" else "query")
 
     def screenshot():
-        assert device.page != "input" or "text" not in device.calls, "Took a screenshot to verify native text"
-        return original_screen()
+        screen = original_screen()
+        if device.page == "input" and "text" in device.calls:
+            assert before_submit, "Took a screenshot to verify native text"
+            preview_frames.append(screen)
+        return screen
 
     device.read_ui_tree, device.read_focused_app_editor, device.screenshot = active_tree, app_window, screenshot
     guard, local_ocr = Mock(), Mock(side_effect=AssertionError("Unexpected OCR"))
@@ -234,6 +240,9 @@ def test_post_paste_android_readback_never_needs_an_image_with_native_text(tmp_p
                              after_step=on_step)
     result = replay.finished.result(timeout=8)
     completed = case in {"literal", "late Android text", "app window"}
+    assert not preview_frames
+    step = await_status(replay.chat, result["status"])["execution"]["steps"][-1]
+    assert "receipt_previews" not in step
     assert result["status"] == ("completed" if completed else "stopped"), result
     assert device.calls == ["select all", "text"] + (["submit"] if completed else [])
     local_ocr.assert_not_called()
