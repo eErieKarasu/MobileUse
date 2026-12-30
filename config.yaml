@@ -20,11 +20,11 @@ guard_model: null
 # 支持 reasoning_effort 的网关可按实际能力选 none、minimal 或 low。
 phone_model: null
 
-# 仅在面板选择 Live 并发送任务时生效。默认由现有手机视觉模型独立观察变化帧。
+# 仅在面板选择 Live 并发送任务时生效。默认由手机视觉模型根据连续画面决策。
 phone_live:
   interval_seconds: 1.0
   max_frames: 120
-  # 需要支持图片输入和纯文本输出的 Realtime WebSocket 服务时取消下三行注释。
+  # 启用实时决策时取消下三行注释。服务需支持图片输入和函数调用，详见 docs/phone-live.md。
   # realtime:
   #   name: gpt-realtime
   #   api_key_env: OPENAI_API_KEY

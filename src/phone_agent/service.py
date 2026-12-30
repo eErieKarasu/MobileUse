@@ -15,7 +15,7 @@ from mobile.adb import ADB, DeviceError, DeviceOffline, DeviceUnauthorized
 from mobile.control import DeviceControlBusy
 from mobile.device import MobileRuntime
 from models.base import DeferredVisionModel, ModelError, ModelResponseError, ModelTimeout
-from models.live import ChatObserver, RealtimeObserver
+from models.live import ChatPlanner, RealtimePlanner
 from models.remote import RemoteVisionModel
 from perception.screenshot import ScreenshotError
 from phone_agent.app_open import AppOpenBlocked, AppOpenFailed, requested_app
@@ -111,13 +111,12 @@ def run_configured_chat(config_path: Path, goal: str, history: list[dict], contr
                 if any(not c.name.strip() or not os.environ.get(c.api_key_env) for c in configs):
                     raise ChatHalted("请先配置手机视觉模型、审查模型和 Live 所需的 API 凭据。")
 
-                def open_observer():
+                def open_planner():
                     if realtime:
-                        return RealtimeObserver.connect(realtime, os.environ[realtime.api_key_env], goal,
-                                                        realtime.timeout_seconds)
+                        return RealtimePlanner.connect(realtime, os.environ[realtime.api_key_env])
                     model = RemoteVisionModel(planner_config)
                     model.image_encoder = partial(encode, planner_config.coordinate_space)
-                    return ChatObserver(model, goal)
+                    return ChatPlanner(model)
 
             control.check()
             device = settings.device
@@ -137,8 +136,9 @@ def run_configured_chat(config_path: Path, goal: str, history: list[dict], contr
             if live:
                 # A separate read-only encoder survives hiding or reconnecting the web preview.
                 video_adb = ADB(adb.executable, serial, device.timeout_seconds)
+                progress = partial(on_live, transport="realtime" if realtime else "chat") if on_live else None
                 request.live = LiveSession(settings.phone_live, control, partial(live_video, video_adb),
-                                           open_observer, on_live, timeout=(realtime or planner_config).timeout_seconds)
+                                           open_planner, progress, timeout=(realtime or planner_config).timeout_seconds)
             from tasks.runner import run_tasks
             result, = run_tasks(MobileRuntime(adb), planner, guard, settings, phone_chat=request)
             return result

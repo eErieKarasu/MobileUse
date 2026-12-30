@@ -938,7 +938,7 @@ class SearchSkill:
 
     move = Search
     description = ("在前台应用内自动打开搜索入口、输入并提交，无需预先点击。query 必须是 goal 明确要求的逐字原词，不含后续任务。"
-                   "app_name 用指定的应用名，当前应用填 null。若目标应用尚未打开，先 launch_app。"
+                   "app_name 用指定的应用名，当前应用填 null。单独调用本技能时目标应用须已在前台。"
                    "仅填写、不提交、条件未满足、敏感输入或授权不明时禁止调用。不得从历史或画面取词。")
 
     def __init__(self, ctx: SkillContext, apps, policy: SafetyPolicy):
@@ -1077,11 +1077,15 @@ class SearchSkill:
                 raise ChatHalted("操作已达到本次步数上限。")
             ctx.steps.begin(number)
 
+        return self.verify_result(ctx, package, query, outcome.evidence, outcome.native_evidence)
+
+    def verify_result(self, ctx, package, query, receipt, native_evidence=None):
+        """Share submission history and result checks with a bound keyboard search."""
         self.submitted.add((package, query))
-        ctx.steps.update("executed", evidence=outcome.evidence)
+        ctx.steps.update("executed", evidence=receipt)
         ctx.context["stage"] = "search_results"
         ctx.steps.update("verifying", result_source="native", observation="")
-        evidence = outcome.native_evidence or ctx.changes.wait_until(
+        evidence = native_evidence or ctx.changes.wait_until(
             partial(native_search_result, ctx.device, package, query, ctx.remaining),
             timeout=min(3.0, ctx.limits.settle_seconds),
         )

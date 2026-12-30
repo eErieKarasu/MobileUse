@@ -138,7 +138,7 @@ def dispatch_visual(ctx, state, decision, latest, *, previous, expected, purpose
         if monotonic() - latest.captured_at > ctx.limits.max_observation_age_seconds:
             raise FreshnessViolation("Expired", user_reason="派发前截图已超过有效时间。")
         if move.action == "swipe" and ctx.chat.live and ctx.chat.live.scroll_interrupted():
-            raise FreshnessViolation("Live scroll", user_reason="实时观察发现可能的目标，先核对当前画面。")
+            raise FreshnessViolation("Live scroll", user_reason="实时画面已改变，先核对当前列表。")
         return True
 
     ctx.dispatch(partial(apply_move, ctx.device, move, ctx.chat, ctx.serial),

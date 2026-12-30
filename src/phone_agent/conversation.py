@@ -195,7 +195,7 @@ class ChatManager:
         turn = dict(id=turn_id, title=text, serial=serial, started_at=now,
                     updated_at=now, status='running', detail='', steps={}, timing=TurnTiming())
         if mode == 'live':
-            turn['live'] = dict(frames=0, observations=0)
+            turn['live'] = dict(frames=0, decisions=0)
         self._current = turn
         self._seen_ids.add(turn_id)
         self._target = None
@@ -290,10 +290,10 @@ class ChatManager:
     def _execute(self, control, turn, history):
         pending_tap = result_screen = None
 
-        def on_live(frames, observations):
+        def on_live(frames, decisions, *, transport="chat"):
             with self._lock:
                 if turn['status'] == 'running':
-                    turn['live'] = dict(frames=frames, observations=observations)
+                    turn['live'] = dict(frames=frames, decisions=decisions, transport=transport)
                     self._touch_turn(turn)
 
         def on_search_result(screen):

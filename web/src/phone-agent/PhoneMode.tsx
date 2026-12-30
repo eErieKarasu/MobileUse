@@ -26,7 +26,7 @@ export function LiveWelcome({ onExample }: { onExample?: (text: string) => void 
         <circle cx="60" cy="38" r="4" fill="var(--surface)"/>
       </g>
     </svg>
-    <div><h3>边看边操作</h3><p>AI 会跟随屏幕变化，逐步判断下一步操作。</p></div>
+    <div><h3>边看边操作</h3><p>AI 会结合连续画面判断下一步，操作过程中也会留意变化。</p></div>
     {onExample && <button type="button" onClick={() => onExample(example)}>
       试试「找到帮助与反馈就停下」<ArrowUpLeft aria-hidden="true"/>
     </button>}
@@ -35,10 +35,13 @@ export function LiveWelcome({ onExample }: { onExample?: (text: string) => void 
 
 export function LiveStatus({ live, status }: { live: NonNullable<ChatExecution['live']>; status: ChatExecution['status'] }) {
   const active = status === 'running';
-  const label = active ? (live.observations ? '观察中' : live.frames ? '分析首帧' : '正在连接')
-    : status === 'stopping' ? '正在停止' : '实时观察已结束';
+  const mode = live.transport === 'realtime' ? '实时连接' : '连续帧决策';
+  const label = active ? (live.frames ? mode : '正在连接')
+    : status === 'stopping' ? '正在停止' : '已结束';
   return <div className="ai-live-status" data-active={active}>
     <span><Broadcast weight="bold" aria-hidden="true"/>Live · {label}</span>
-    <span aria-live="off">采样 {live.frames} 帧 · 分析 {live.observations} 次</span>
+    <span aria-live="off" title="只统计 Live 视觉决策，不含独立审查和技能内部请求">
+      采样 {live.frames} 帧 · 决策 {live.decisions} 次
+    </span>
   </div>;
 }

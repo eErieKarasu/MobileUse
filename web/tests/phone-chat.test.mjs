@@ -136,14 +136,14 @@ test('Live counters follow the correct turn across polling, stop, and a new stan
   const active = {
     revision: 2, status: 'running', turn_id: 'live',
     messages: [{ role: 'user', text: '向下浏览' }], message_turn_ids: ['live'],
-    execution: { id: 'live', goal: '向下浏览', steps: [], status: 'running', live: { frames: 2, observations: 1 } },
+    execution: { id: 'live', goal: '向下浏览', steps: [], status: 'running', live: { frames: 2, transport: 'realtime', decisions: 1 } },
   };
   let state = acceptChatSnapshot({ pendingId: 'live', snapshot: null }, active);
   assert.equal(state.pendingId, null);
   assert.deepEqual(chatStopRequest(state), { turn_id: 'live' });
   state = acceptChatSnapshot(state, {
     ...active, revision: 4, status: 'stopped',
-    execution: { ...active.execution, status: 'stopped', live: { frames: 4, observations: 3 } },
+    execution: { ...active.execution, status: 'stopped', live: { frames: 4, transport: 'realtime', decisions: 3 } },
   });
   state = acceptChatSnapshot(state, active);
   assert.equal(chatStopRequest(state), null);
@@ -153,7 +153,7 @@ test('Live counters follow the correct turn across polling, stop, and a new stan
     execution: { id: 'plain', goal: '返回', steps: [], status: 'running' },
   });
   const [first, second] = chatTurns(state.snapshot, null);
-  assert.deepEqual(first.execution.live, { frames: 4, observations: 3 });
+  assert.deepEqual(first.execution.live, { frames: 4, transport: 'realtime', decisions: 3 });
   assert.equal(second.execution.live, undefined);
   assert.equal(chatStopRequest(state, 'live'), null);
 });

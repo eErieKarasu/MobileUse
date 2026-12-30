@@ -299,7 +299,7 @@ def _record_entry_policy_rejection(steps, reference, reply, decision, policy, ex
 _OBSTRUCTED = "目标被遮挡或与其他控件重叠，请先处理最上层界面并保留已选条件。"
 
 
-def review_action(ctx, state, reference, decision, purpose):
+def review_action(ctx, state, reference, decision, purpose, *, fresh_reference=False):
     """Use independent local target evidence for ordinary navigation, otherwise ask the reviewer."""
     move, package = decision.move, state.package
     local = (package and package != "com.android.systemui" and not any(ctx.context["extra_forbidden"])
@@ -338,7 +338,8 @@ def review_action(ctx, state, reference, decision, purpose):
                 ctx.steps.current["review"] = "本地已识别弹窗关闭叉号。"
                 return reference, None, None
 
-    reviewed = ctx.capture()
+    # Live binds the proposed action to an Android capture taken after inference.
+    reviewed = reference if fresh_reference else ctx.capture()
     if (reference.width, reference.height) != (reviewed.width, reviewed.height):
         raise FreshnessViolation("Rotation", user_reason="屏幕尺寸或方向已改变。")
     context = dict(ctx.context, action_purpose=purpose, _reference_screen=reference)

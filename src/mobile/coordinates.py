@@ -4,6 +4,28 @@ from perception.screenshot import Screenshot
 
 
 def convert_coordinates(decision: Decision, screen: Screenshot, *, to_pixels: bool) -> Decision:
+    def transform(value, extent, axis):
+        if to_pixels:
+            if not 0 <= value <= 1000:
+                raise ValueError("Normalized coordinates must be within 0..1000")
+            return round(value * (extent - 1) / 1000)
+        if not 0 <= value < extent:
+            raise ValueError("Pixel coordinate outside screenshot")
+        return round(value * 1000 / max(1, extent - 1))
+    return _map_pixels(decision, screen, transform)
+
+
+def rescale_pixels(decision, source, screen):
+    """Map inclusive video coordinates onto the Android display without double rounding."""
+    def transform(value, extent, axis):
+        original = source.width if axis == "x" else source.height
+        if not 0 <= value < original or original < 2:
+            raise ValueError("Pixel coordinate outside video frame")
+        return round(value * (extent - 1) / (original - 1))
+    return _map_pixels(decision, screen, transform)
+
+
+def _map_pixels(decision, screen, transform):
     if decision.target_bounds is None and decision.move.action not in {"tap", "swipe"}:
         return decision
     data = decision.model_dump()
@@ -15,13 +37,6 @@ def convert_coordinates(decision: Decision, screen: Screenshot, *, to_pixels: bo
                             ("top", screen.height), ("bottom", screen.height)):
             if key not in values:
                 continue
-            value = values[key]
-            if to_pixels:
-                if not 0 <= value <= 1000:
-                    raise ValueError("Normalized coordinates must be within 0..1000")
-                values[key] = round(value * (extent - 1) / 1000)
-            else:
-                if not 0 <= value < extent:
-                    raise ValueError("Pixel coordinate outside screenshot")
-                values[key] = round(value * 1000 / max(1, extent - 1))
+            axis = "x" if key in {"x", "x1", "x2", "left", "right"} else "y"
+            values[key] = transform(values[key], extent, axis)
     return type(decision).model_validate(data)

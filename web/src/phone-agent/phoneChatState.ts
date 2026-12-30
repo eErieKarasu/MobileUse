@@ -28,7 +28,7 @@ export type ChatExecutionStep = {
 export type PhoneMode = 'standard' | 'live';
 
 export type ChatExecution = {
-  live?: { frames: number; observations: number };
+  live?: { frames: number; decisions: number; transport?: 'chat' | 'realtime' };
   id: string;
   goal: string;
   status: 'running' | 'stopping' | 'completed' | 'stopped' | 'failed';

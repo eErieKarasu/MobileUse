@@ -12,6 +12,45 @@ class VideoSample:
     arrival: float
     image: Image.Image
 
+    @classmethod
+    def from_screen(cls, screen):
+        image = screen.image()
+        image.thumbnail((1024, 1024))
+        return cls(screen.captured_at, image)
+
+    @property
+    def width(self):
+        return self.image.width
+
+    @property
+    def height(self):
+        return self.image.height
+
+    def moved(self, previous):
+        """A list moved substantially, even if a later frame returns to the same view."""
+        if self.image.size != previous.image.size:
+            return True
+        delta = ImageChops.difference(self.image.resize((64, 64)), previous.image.resize((64, 64)))
+        return max(ImageStat.Stat(delta).mean) > 9
+
+    def matches_screen(self, screen, bounds):
+        # Rotation or an overlay during inference can redirect a tap to a different control.
+        # Compare at video scale; full-resolution proof is still checked before dispatch.
+        if abs(self.width * screen.height / screen.width - self.height) > max(8, self.height * .02):
+            return False
+        native = screen.image().resize(self.image.size)
+
+        def matches(first, second, size):
+            diff = ImageChops.difference(first.resize(size), second.resize(size))
+            return max(ImageStat.Stat(diff).mean) <= 6 and max(c[1] for c in diff.getextrema()) <= 60
+
+        if not matches(self.image, native, (96, 96)):
+            return False
+        if bounds is None:
+            return True
+        box = (bounds.left, bounds.top, bounds.right + 1, bounds.bottom + 1)
+        return matches(self.image.crop(box), native.crop(box), (32, 32))
+
     def changed(self, previous):
         if previous is None or self.image.size != previous.image.size:
             return True

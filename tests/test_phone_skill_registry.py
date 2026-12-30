@@ -111,7 +111,7 @@ def test_compound_search_visual_check_is_limited_to_the_skill_then_verifies_the_
     assert contexts[-1]["tool_evidence"][-1]["result"]["query"] == QUERY
 
 
-def test_schema_and_guard_payload_include_only_the_registered_skill_and_its_actual_arguments(monkeypatch):
+def test_schema_includes_registered_skills_and_guard_receives_only_selected_arguments(monkeypatch):
     config = ModelSettings(name="offline", api_key_env="PHONE_TEST_KEY", coordinate_space="normalized_1000")
     monkeypatch.setenv(config.api_key_env, "offline")
     client = RemoteVisionModel(config, client=Mock())
@@ -130,7 +130,8 @@ def test_schema_and_guard_payload_include_only_the_registered_skill_and_its_actu
     assert [v["type"] for v in request["messages"][1]["content"]] == ["text"]
     device.screenshot.assert_not_called()
     visual = agent.planner.decision_schema.model_json_schema()
-    assert visual["$defs"]["SkillDecision"]["properties"]["move"]["$ref"] == "#/$defs/Search"
+    options = visual["$defs"]["SkillDecision"]["properties"]["move"]["anyOf"]
+    assert {option["$ref"] for option in options} == {"#/$defs/Search", "#/$defs/ToolSequence"}
     assert visual["$defs"]["NormalizedTapArgs"]["properties"]["x"]["maximum"] == 1000
     description, = review["messages"][1]["content"]
     assert description["type"] == "text"

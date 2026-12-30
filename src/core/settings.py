@@ -42,7 +42,7 @@ class ModelSettings(ModelEndpoint):
 
 
 class PhoneLiveSettings(StrictModel):
-    # Null uses a separate visual observer on the configured phone gateway.
+    # Null plans on recent frames via the configured phone gateway.
     realtime: ModelEndpoint | None = None
     interval_seconds: float = Field(default=1.0, ge=0.25, le=5)
     max_frames: int = Field(default=120, ge=1, le=1200)

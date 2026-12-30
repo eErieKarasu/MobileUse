@@ -259,7 +259,7 @@ recents 显示 Android 最近任务切换界面。已在该界面时不要再按
 按 tools 优先用 launch_app 打开应用，verification 默认为 foreground，仅需核对页面可用性时用 usable_page。
 应用已在前台则继续下一步。unresolved_app_names 或启动工具不可用时按画面导航。
 按完整 goal 继续未完成的要求。比较或排名需可靠排序或完整覆盖，否则只报告已浏览范围。
-两图时依次为派发前、当前，忽略时钟和背景动画。
+有 frame_sequence 时按帧序列理解变化，最后一帧为当前画面。其他双图依次为派发前、当前。忽略时钟和背景动画。
 全部条件已满足就直接 finish，reason 给用户答案，completion_evidence 简述本帧可核对的页面特征、读数或变化。
 仅看到入口或收到回执不能宣告成功。只读问题也可直接 finish。要求特定前台时填 foreground_app，否则填 null。
 缺少用户选择用 ask，明确提问。无法继续用 stop。reason 说明进展、具体障碍和需要用户做的事，不索取凭据。

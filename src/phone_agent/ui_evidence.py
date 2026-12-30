@@ -69,7 +69,7 @@ class UiTarget:
     node: UiNode = field(repr=False)
     label: str = field(repr=False)
     value: str = field(repr=False)
-    role: Literal["text", "navigation", "toggle", "select", "selected"] | None
+    role: Literal["text", "focus", "navigation", "toggle", "select", "selected"] | None
     had_heading: bool = False
 
     @property
@@ -137,13 +137,17 @@ def search_editor_role(node):
     return "conversation" if re.search(conversation, name, re.I) else None
 
 
+def _ordinary_editor(tree, node):
+    return (node is not None and node.class_name == "android.widget.EditText" and node.enabled
+            and node.password is False and node.resource_id
+            and sum(n.resource_id == node.resource_id for n in tree.nodes) == 1 and not _in_webview(tree, node))
+
+
 def bind_text(tree: UiTree | None, foreground: str | None, value: str) -> UiTarget | None:
     if not _usable(tree, foreground) or not value or not value.isprintable():
         return None
     node = unique_node(n for n in tree.nodes if n.focused)
-    if (not node or node.class_name != "android.widget.EditText" or not node.enabled or node.password is not False
-            or not node.resource_id or sum(n.resource_id == node.resource_id for n in tree.nodes) != 1
-            or _in_webview(tree, node)):
+    if not _ordinary_editor(tree, node):
         return None
     return UiTarget("text", node, "", value, "text")
 
@@ -213,6 +217,30 @@ def bind_tap(tree: UiTree | None, foreground: str | None, label: str, *, point=N
     if not node or not usable_point(tree, node, point):
         return None
     return UiTarget("tap", node, label, "", _tap_role(tree, node, label), _heading_present(tree, label))
+
+
+def bind_ui_control(tree: UiTree | None, foreground: str, selector: str) -> UiTarget | None:
+    """Resolve an exact label or resource id without treating the id as an action label."""
+    if not _usable(tree, foreground) or not selector:
+        return None
+    owners = {n.path: n for n in tree.nodes if n.enabled and n.clickable}
+    labels = _label_owners(tree, selector, owners)
+    matches = labels.copy()
+    for node in tree.nodes:
+        if node.enabled and (selector in (node.resource_id, node.resource_id.rsplit("/", 1)[-1])
+                             or (node.class_name == "android.widget.EditText" and node.hint == selector)):
+            matches[node.path] = node
+    node = unique_node(matches.values())
+    if not node or not node.clickable or not usable_point(tree, node):
+        return None
+    if _ordinary_editor(tree, node):
+        return UiTarget("tap", node, selector, "", "focus")
+    # Resolve the visible label again so an id cannot bypass click policy or
+    # stand in for evidence that a particular destination appeared.
+    label = selector if node.path in labels else node.text or node.description
+    target = bind_tap(tree, foreground, label)
+    if target and target.node == node:
+        return target
 
 
 def native_scroll(tree, package, args):
@@ -285,6 +313,12 @@ def verify_ui_change(target: UiTarget, tree: UiTree | None, foreground: str | No
     if target.action == "text":
         return "已通过同一输入框的内容变化确认文字输入。" if _text_result(target, tree, foreground) else None
     if not _usable(tree, foreground) or target.node.package != foreground:
+        return None
+    if target.role == "focus":
+        current = unique_node(n for n in tree.nodes if n.focused)
+        if (_ordinary_editor(tree, current) and current.resource_id == target.node.resource_id
+                and current.path == target.node.path):
+            return "Android 已确认目标输入框获得焦点。"
         return None
     current = bind_tap(tree, foreground, target.label)
     if current:

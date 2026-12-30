@@ -66,6 +66,8 @@ class ChatControl:
     def dispatch(self, send):
         with self._dispatch_lock:
             self.check()
+            if self._live:
+                self._live.begin_input()
             send()
 
     def wait(self, seconds):

@@ -125,7 +125,7 @@ class AppOpening:
 
     def open(self, task, candidate=None):
         title = f"打开{task.name}"
-        if candidate is None:
+        if candidate is None and not self.turn.steps.current:
             self.turn.steps.current = dict(number=1)
         usable_page = candidate is not None and candidate.move.args.verification == "usable_page"
         expected = "目标应用位于前台，当前页面可用。" if usable_page else "目标应用位于前台。"

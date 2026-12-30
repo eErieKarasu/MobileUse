@@ -136,7 +136,7 @@ npm --prefix web run build                          # 前端类型检查 + 构�
 | --- | --- | --- |
 | `device` | `adb_path` / `serial` / `timeout_seconds` | adb 路径；多设备必须显式 `serial`，程序不自动切换 |
 | `model` | `base_url` / `name` / `api_key_env` / `response_format` / `timeout_seconds` / `max_completion_tokens` / `coordinate_space` | HTTPS 校验；`json_schema` 优先；坐标约定见下 |
-| `phone_live` | 可选 | [Live 实时观察](docs/phone-live.md)的采样间隔、单轮帧数上限及可选 Realtime 模型连接 |
+| `phone_live` | 可选 | [Live 实时决策](docs/phone-live.md)的采样间隔、单轮帧数上限及可选 Realtime 模型连接 |
 | `phone_model` | 可空，结构同 `model` | AI 手机单独使用的视觉模型。缺省沿用 `model`。按网关支持情况选择 `phone_reasoning` 为 `disabled`、`none`、`minimal` 或 `low`，缺省不发送该选项 |
 | `guard_model` | 可空 | 独立审查模型；null 表示同模型另发独立请求 |
 | `limits` | `max_steps` 50 / `max_seconds` 600 / `api_attempts` 3 等 | 每个任务独立预算；`max_replans` 修订上限 |
@@ -244,6 +244,7 @@ main.py（CLI）
 - 新增校验/工具前先回答：**删掉它会允许哪一种实际误操作**。能从 Android 直接读的状态（前台应用、窗口、UI 树、IME 编辑框）优先用原生读数；必须看画面时才走视觉审查。
 - 应用内搜索的固定顺序：① 确认输入目标（唯一聚焦搜索框）→ ② 粘贴后从同一编辑框读回完整原词（逐字一致才提交）→ ③ 提交后核验结果页或明确空结果页。其余观察记入 `logs/phone-search/`（见 §10）。
 - 新增设备工具要有类型化参数、可用条件与对应完成证据，并沿用现有输入与核验接口。
+- [PhoneTools](src/phone_agent/tools.py) 封装应用启动、控件定位与点击、文字输入和按键。[ToolSequenceSkill](src/phone_agent/tool_sequence.py) 负责整组参数绑定与顺序执行，和单独搜索共用同一轮的 `SearchSkill`。示例见[组合工具](docs/architecture.md#组合工具)，离线回归见 [test_phone_tool_sequence.py](tests/test_phone_tool_sequence.py)。
 
 新增 Phone Agent 复合技能时，按以下步骤接入[统一路由](docs/architecture.md#复合技能路由)。
 
